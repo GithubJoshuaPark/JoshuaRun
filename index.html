@@ -1343,7 +1343,7 @@
             <button type="button" class="target-pill" data-target="20">20</button>
             <button type="button" class="target-pill" data-target="endless" data-i18n="endless">끝없이</button>
           </div>
-          <div class="target-desc" id="target-desc">레벨은 15초마다 1씩 올라가며, 끝이 없어요.</div>
+          <div class="target-desc" id="target-desc">목표 레벨에 도달하면 run이 끝나요. (레벨은 15초마다 상승)</div>
         </div>
       </div>
 
@@ -1627,7 +1627,7 @@
       const GameState = {
         screen: 'start', // 'start' | 'countdown' | 'playing' | 'paused' | 'gameover' | 'success'
         lang: 'ko',
-        targetLevel: 'endless', // 3 | 5 | 10 | 15 | 20 | 'endless'
+        targetLevel: 3, // 3 | 5 | 10 | 15 | 20 | 'endless'
         level: 1,
         elapsedActive: 0,
         score: 0,
@@ -1761,7 +1761,7 @@
         if (savedTarget && ['3', '5', '10', '15', '20', 'endless'].includes(savedTarget)) {
           GameState.targetLevel = savedTarget === 'endless' ? 'endless' : parseInt(savedTarget, 10);
         } else {
-          GameState.targetLevel = 'endless';
+          GameState.targetLevel = 3;
         }
 
         const savedFace = localStorage.getItem(STORAGE.FACE);
