@@ -311,6 +311,35 @@
       cursor: pointer;
       padding: 2px 0;
     }
+    .name-edit-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .name-input {
+      width: 100%;
+      max-width: 170px;
+      background: rgba(255, 255, 255, 0.95);
+      color: #000000;
+      font-family: var(--font-body);
+      font-weight: 700;
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 10px;
+      border: 2px solid #000;
+      box-shadow: 2px 2px 0 #000;
+      outline: none;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+    .name-input:focus {
+      background: #fff9cc;
+    }
+    .name-input::placeholder {
+      color: rgba(0, 0, 0, 0.45);
+      font-weight: 700;
+    }
     .privacy-note {
       font-size: 10.5px;
       line-height: 1.3;
@@ -1452,7 +1481,7 @@
           </div>
         </div>
 
-        <h1 class="game-title">JOSHUA RUN</h1>
+        <h1 class="game-title" id="game-title">JOSHUA RUN</h1>
 
         <!-- Face Card -->
         <div class="face-card">
@@ -1463,6 +1492,9 @@
             <div class="face-btn-row">
               <button type="button" class="btn-small btn-press" id="btn-change-face" data-i18n="changeFace">얼굴 바꾸기</button>
               <button type="button" class="btn-link" id="btn-reset-face" data-i18n="resetFace" style="display:none;">원래 얼굴로 되돌리기</button>
+            </div>
+            <div class="name-edit-row">
+              <input type="text" class="name-input" id="input-runner-name" maxlength="16" placeholder="이름 (예: Joshua)" aria-label="Runner name" />
             </div>
             <div class="privacy-note" data-i18n="facePrivacy">사진은 이 기기에만 저장되고, 이 게임에서만 사용됩니다.</div>
           </div>
@@ -1614,7 +1646,7 @@
           <img class="cheer-face" id="cheer-face-img" src="./assets/joshua-face.webp" alt="Joshua" />
           <span class="cheer-trophy">🎉</span>
         </div>
-        <div class="hype-banner" data-i18n="hypeBanner">🔥 우쭈쭈 우리 조슈아님 최고!! 완벽 클리어!! 🔥</div>
+        <div class="hype-banner" id="hype-banner" data-i18n="hypeBanner">🔥 우쭈쭈 우리 조슈아님 최고!! 완벽 클리어!! 🔥</div>
         <h2 class="overlay-title lime" data-i18n="targetReachedTitle">★ 목표 달성! ★</h2>
         <div class="pill-badge lime" data-i18n="targetReachedPill">목표 달성 ✓</div>
         <div class="final-score" id="suc-score">0</div>
@@ -1679,6 +1711,7 @@
         LANG: 'jr_lang_v1',
         TARGET: 'jr_target_v1',
         FACE: 'jr_face_v1',
+        RUNNER_NAME: 'jr_runner_name_v1',
         WALLPAPERS: 'jr_wallpapers_v1',
         MUTED: 'jr_muted_v1'
       };
@@ -1691,6 +1724,7 @@
           changeFace: '얼굴 바꾸기',
           resetFace: '원래 얼굴로 되돌리기',
           facePrivacy: '사진은 이 기기에만 저장되고, 이 게임에서만 사용됩니다.',
+          namePlaceholder: '이름 (예: Joshua)',
           step1: '탭해서 점프',
           step2: '공중에서 더블 점프',
           step3: '코인·별 수집',
@@ -1749,6 +1783,7 @@
           changeFace: 'Change face',
           resetFace: 'Reset to original face',
           facePrivacy: 'Your photo stays on this device and is only used in this game.',
+          namePlaceholder: 'Name (e.g. Joshua)',
           step1: 'Tap to jump',
           step2: 'Tap again mid-air',
           step3: 'Grab coins & stars',
@@ -1824,6 +1859,7 @@
         best: 0,
         muted: false,
         faceImage: DEFAULT_FACE,
+        runnerName: 'Joshua',
         wallpapers: []
       };
 
@@ -1974,6 +2010,11 @@
           GameState.faceImage = savedFace;
         }
 
+        const savedName = localStorage.getItem(STORAGE.RUNNER_NAME);
+        if (savedName && savedName.trim()) {
+          GameState.runnerName = savedName.trim();
+        }
+
         try {
           const savedWp = JSON.parse(localStorage.getItem(STORAGE.WALLPAPERS) || '[]');
           if (Array.isArray(savedWp)) GameState.wallpapers = savedWp;
@@ -2002,8 +2043,33 @@
           ? t.wallpapersCount(GameState.wallpapers.length)
           : t.changeWallpapers;
         $('btn-mute-toggle').textContent = GameState.muted ? t.soundOff : t.soundOn;
+        $('input-runner-name').placeholder = t.namePlaceholder;
+        applyRunnerNameUI();
         updateHudLevel();
         renderWallpaperGrid();
+      }
+
+      function applyRunnerNameUI() {
+        const raw = (GameState.runnerName || 'Joshua').trim() || 'Joshua';
+        const titlePart = /[a-zA-Z]/.test(raw) ? raw.toUpperCase() : raw;
+        const fullTitle = `${titlePart} RUN`;
+        $('game-title').textContent = fullTitle;
+        document.title = fullTitle;
+
+        const koName = raw.toLowerCase() === 'joshua' ? '조슈아' : raw;
+        const hypeBanner = $('hype-banner');
+        if (hypeBanner) {
+          hypeBanner.textContent = GameState.lang === 'ko'
+            ? `🔥 우쭈쭈 우리 ${koName}님 최고!! 완벽 클리어!! 🔥`
+            : `🔥 WOOHOO!! ${titlePart} IS UNSTOPPABLE!! 🔥`;
+        }
+
+        const nameInput = $('input-runner-name');
+        if (nameInput && document.activeElement !== nameInput) {
+          nameInput.value = raw.toLowerCase() === 'joshua' ? '' : raw;
+        }
+        const resetVisible = (GameState.faceImage && GameState.faceImage !== DEFAULT_FACE) || raw.toLowerCase() !== 'joshua';
+        $('btn-reset-face').style.display = resetVisible ? 'inline-block' : 'none';
       }
 
       function applyFaceUI() {
@@ -2832,9 +2898,23 @@
         $('btn-reset-face').onclick = () => {
           SFX.click();
           GameState.faceImage = DEFAULT_FACE;
+          GameState.runnerName = 'Joshua';
           localStorage.removeItem(STORAGE.FACE);
+          localStorage.removeItem(STORAGE.RUNNER_NAME);
           applyFaceUI();
+          applyRunnerNameUI();
         };
+
+        $('input-runner-name').addEventListener('input', (e) => {
+          const val = e.target.value.trim();
+          GameState.runnerName = val || 'Joshua';
+          if (val) {
+            localStorage.setItem(STORAGE.RUNNER_NAME, val);
+          } else {
+            localStorage.removeItem(STORAGE.RUNNER_NAME);
+          }
+          applyRunnerNameUI();
+        });
 
         // Target level pills: tap selects, saves, highlights ONLY that pill, and opens wallpaper modal
         document.querySelectorAll('.target-pill').forEach((btn) => {
