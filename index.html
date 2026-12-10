@@ -1421,7 +1421,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
+      .bg-star, .wallpaper-layer {
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
       }
@@ -1827,15 +1827,30 @@
         wallpapers: []
       };
 
-      // ================= WEB AUDIO SYNTH =================
+      // ================= WEB AUDIO SYNTH (iOS Safari Unlock Included) =================
       let audioCtx = null;
+      let audioUnlocked = false;
       function ensureAudio() {
         if (!audioCtx) {
           const AC = window.AudioContext || window.webkitAudioContext;
           if (AC) audioCtx = new AC();
         }
-        if (audioCtx && audioCtx.state === 'suspended' && !GameState.muted) {
-          audioCtx.resume().catch(() => {});
+        if (audioCtx && !GameState.muted) {
+          if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') {
+            audioCtx.resume().catch(() => {});
+          }
+          if (!audioUnlocked) {
+            try {
+              const buf = audioCtx.createBuffer(1, 1, 22050);
+              const src = audioCtx.createBufferSource();
+              src.buffer = buf;
+              src.connect(audioCtx.destination);
+              src.start(0);
+              audioUnlocked = true;
+            } catch {
+              // ignore
+            }
+          }
         }
       }
       function playTone(freqStart, freqEnd, duration, type = 'sine', vol = 0.14, delay = 0) {
@@ -2311,9 +2326,16 @@
           d.style.left = x + 'px';
           d.style.top = y + 'px';
           d.style.background = color;
-          d.style.setProperty('--dx', dx + 'px');
-          d.style.setProperty('--dy', dy + 'px');
           entitiesLayer.appendChild(d);
+          if (d.animate) {
+            d.animate([
+              { transform: 'translate3d(-50%, -50%, 0) scale(1.1)', opacity: 1 },
+              { transform: `translate3d(calc(-50% + ${dx}px), calc(-50% + ${dy}px), 0) scale(0.3)`, opacity: 0 }
+            ], { duration: 380, easing: 'ease-out', fill: 'forwards' });
+          } else {
+            d.style.setProperty('--dx', dx + 'px');
+            d.style.setProperty('--dy', dy + 'px');
+          }
           setTimeout(() => d.remove(), 390);
         });
       }
@@ -2553,14 +2575,24 @@
           for (let i = 0; i < count; i++) {
             const ang = (Math.PI * 2 * i) / count + (Math.random() * 0.2);
             const dist = 65 + Math.random() * 95;
+            const fx = Math.round(Math.cos(ang) * dist);
+            const fy = Math.round(Math.sin(ang) * dist);
             const sp = document.createElement('div');
             sp.className = 'fw-spark';
             sp.style.left = cxPct + '%';
             sp.style.top = cyPct + '%';
             sp.style.background = colors[i % colors.length];
-            sp.style.setProperty('--fx', Math.round(Math.cos(ang) * dist) + 'px');
-            sp.style.setProperty('--fy', Math.round(Math.sin(ang) * dist) + 'px');
             layer.appendChild(sp);
+            if (sp.animate) {
+              sp.animate([
+                { transform: 'translate3d(-50%, -50%, 0) scale(0.4)', opacity: 1 },
+                { transform: `translate3d(${fx * 0.72}px, ${fy * 0.72}px, 0) scale(1.05)`, opacity: 1, offset: 0.65 },
+                { transform: `translate3d(${fx}px, ${fy}px, 0) scale(0.2)`, opacity: 0 }
+              ], { duration: 760, easing: 'cubic-bezier(0.12, 0.82, 0.22, 1)', fill: 'forwards' });
+            } else {
+              sp.style.setProperty('--fx', fx + 'px');
+              sp.style.setProperty('--fy', fy + 'px');
+            }
             setTimeout(() => sp.remove(), 780);
           }
         }, delayMs);
