@@ -1,0 +1,2670 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>JOSHUA RUN</title>
+  <meta name="description" content="내 얼굴이 달리는 스티커 스타일 엔드리스 러너! 점프와 더블 점프로 장애물을 넘고 코인과 별을 모아 목표 레벨에 도전해 보세요." />
+  <meta name="theme-color" content="#2a1e5c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Joshua Run" />
+
+  <!-- Open Graph & Twitter Card -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="JOSHUA RUN — 얼굴이 주인공인 엔드리스 러너" />
+  <meta property="og:description" content="탭해서 점프 & 더블 점프! 15초마다 오르는 레벨, 터보 2배 점수, 나만의 얼굴·배경 커스터마이징까지." />
+  <meta property="og:image" content="https://githubjoshuapark.github.io/JoshuaRun/og-image.png" />
+  <meta property="og:url" content="https://githubjoshuapark.github.io/JoshuaRun/" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="JOSHUA RUN" />
+  <meta name="twitter:description" content="내 얼굴이 달리는 스티커 스타일 엔드리스 러너 웹 게임!" />
+  <meta name="twitter:image" content="https://githubjoshuapark.github.io/JoshuaRun/og-image.png" />
+
+  <!-- Icons & PWA Manifest -->
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Noto+Sans+KR:wght@700;900&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --yellow: #FFDD46;
+      --ink: #000000;
+      --sky: #53B5F9;
+      --lime: #75F94C;
+      --red: #E93323;
+      --gold: #FFC400;
+      --bg-top: #2a1e5c;
+      --bg-bot: #17203f;
+      --card-bg: #ffffff;
+      --shadow: 4px 4px 0 #000000;
+      --shadow-sm: 3px 3px 0 #000000;
+      --border: 3px solid #000000;
+      --font-title: 'Luckiest Guy', 'Noto Sans KR', system-ui, sans-serif;
+      --font-body: 'Space Grotesk', 'Noto Sans KR', system-ui, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bot) 100%);
+      font-family: var(--font-body);
+      color: #ffffff;
+      touch-action: manipulation;
+    }
+
+    /* App Container */
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bot) 100%);
+    }
+
+    /* Ambient Stars Background */
+    .bg-stars {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
+    .bg-star {
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.35);
+      animation: twinkle 3.2s ease-in-out infinite;
+    }
+    @keyframes twinkle {
+      0%, 100% { opacity: 0.2; transform: scale(0.9); }
+      50% { opacity: 0.85; transform: scale(1.3); }
+    }
+
+    /* Wallpaper Crossfade Layers (Play Stage) */
+    .wallpaper-layer {
+      position: absolute;
+      inset: 0;
+      background-size: cover;
+      background-position: center;
+      opacity: 0;
+      transition: opacity 700ms ease-in-out;
+      z-index: 1;
+      pointer-events: none;
+    }
+    .wallpaper-layer.active {
+      opacity: 1;
+    }
+    .wallpaper-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(16, 12, 38, 0.48) 0%, rgba(16, 12, 38, 0.62) 100%);
+      opacity: 0;
+      transition: opacity 400ms ease;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .wallpaper-scrim.visible {
+      opacity: 1;
+    }
+
+    /* Sticker Helper */
+    .sticker {
+      border: var(--border);
+      box-shadow: var(--shadow);
+    }
+    .sticker-sm {
+      border: 2.5px solid #000000;
+      box-shadow: var(--shadow-sm);
+    }
+    .btn-press {
+      cursor: pointer;
+      transition: transform 90ms ease, box-shadow 90ms ease, background-color 140ms ease;
+    }
+    .btn-press:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1.5px 1.5px 0 #000000 !important;
+    }
+
+    /* Screens */
+    .screen {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: none;
+    }
+    .screen.active {
+      display: flex;
+    }
+
+    /* ================= START SCREEN ================= */
+    #start-screen {
+      flex-direction: column;
+      align-items: center;
+      background: transparent;
+      z-index: 20;
+    }
+    .start-scroll {
+      width: 100%;
+      max-width: 440px;
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: max(12px, env(safe-area-inset-top)) 16px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .start-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* Top Row: Lang Pill + Best Badge */
+    .start-top-row {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      animation: fadeSlideUp 380ms ease both;
+    }
+    .lang-pill {
+      display: inline-flex;
+      background: #141936;
+      border: 2.5px solid #000;
+      border-radius: 999px;
+      padding: 2px;
+      box-shadow: 2.5px 2.5px 0 #000;
+      gap: 2px;
+    }
+    .lang-btn {
+      border: none;
+      background: transparent;
+      color: rgba(255,255,255,0.72);
+      font-family: var(--font-body);
+      font-weight: 700;
+      font-size: 12px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 140ms ease;
+    }
+    .lang-btn.active {
+      background: var(--yellow);
+      color: #000;
+    }
+    .best-mini {
+      background: rgba(0, 0, 0, 0.45);
+      border: 2px solid #000;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--yellow);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* Title */
+    .game-title {
+      margin: 0;
+      font-family: 'Luckiest Guy', cursive, sans-serif;
+      font-size: clamp(36px, 10vw, 46px);
+      line-height: 0.95;
+      letter-spacing: 1.5px;
+      color: var(--yellow);
+      text-shadow:
+        -2.5px -2.5px 0 #000,
+         2.5px -2.5px 0 #000,
+        -2.5px  2.5px 0 #000,
+         2.5px  2.5px 0 #000,
+         0px    5px   0 #000;
+      text-align: center;
+      animation: fadeSlideUp 420ms 60ms ease both;
+    }
+
+    /* Face Card */
+    .face-card {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(8px);
+      border: 3px solid #000;
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      animation: fadeSlideUp 420ms 110ms ease both;
+    }
+    .face-preview-wrap {
+      width: 72px;
+      height: 72px;
+      flex: 0 0 72px;
+      border-radius: 50%;
+      background: var(--sky);
+      border: 3px solid #000;
+      box-shadow: 2.5px 2.5px 0 #000;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .face-preview-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center top;
+      display: block;
+    }
+    .face-controls {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 5px;
+    }
+    .face-btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-small {
+      background: #ffffff;
+      color: #000000;
+      font-family: var(--font-body);
+      font-weight: 700;
+      font-size: 12px;
+      padding: 6px 11px;
+      border-radius: 10px;
+      border: 2.5px solid #000;
+      box-shadow: 2.5px 2.5px 0 #000;
+    }
+    .btn-link {
+      background: none;
+      border: none;
+      color: var(--yellow);
+      font-family: var(--font-body);
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: underline;
+      cursor: pointer;
+      padding: 2px 0;
+    }
+    .privacy-note {
+      font-size: 10.5px;
+      line-height: 1.3;
+      color: rgba(255, 255, 255, 0.78);
+    }
+
+    /* Info Box: 3 Steps + Points Grid + Turbo Line */
+    .info-panel {
+      width: 100%;
+      background: rgba(17, 22, 48, 0.85);
+      border: 3px solid #000;
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      animation: fadeSlideUp 420ms 160ms ease both;
+    }
+    .steps-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .step-chip {
+      background: rgba(255, 255, 255, 0.08);
+      border: 2px solid #000;
+      border-radius: 10px;
+      padding: 6px 6px;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.25;
+      text-align: center;
+      color: #fff;
+    }
+    .step-num {
+      display: inline-block;
+      background: var(--yellow);
+      color: #000;
+      border: 1.5px solid #000;
+      border-radius: 50%;
+      width: 17px;
+      height: 17px;
+      line-height: 14px;
+      font-size: 10px;
+      margin-bottom: 3px;
+    }
+
+    .points-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+    .point-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 9px;
+      border-radius: 10px;
+      border: 2px solid #000;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #000;
+      background: #fff;
+    }
+    .point-chip.coin { background: #FFF2A6; }
+    .point-chip.star { background: #FFE066; }
+    .point-chip.clear { background: #C8FFC0; }
+    .point-chip.crash { background: #FFD0CC; }
+
+    .turbo-line {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--lime);
+      text-align: center;
+      line-height: 1.3;
+    }
+
+    /* Target Level & Wallpapers Panel */
+    .target-panel {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.09);
+      border: 3px solid #000;
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      animation: fadeSlideUp 420ms 210ms ease both;
+    }
+    .target-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .target-label {
+      font-size: 13px;
+      font-weight: 900;
+      color: #fff;
+    }
+    .wallpaper-btn {
+      background: var(--sky);
+      color: #000;
+      font-family: var(--font-body);
+      font-weight: 700;
+      font-size: 11.5px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 2px solid #000;
+      box-shadow: 2px 2px 0 #000;
+    }
+    .target-pills {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 5px;
+    }
+    .target-pill {
+      background: rgba(255, 255, 255, 0.92);
+      color: #000;
+      border: 2.5px solid #000;
+      border-radius: 999px;
+      padding: 6px 2px;
+      font-family: var(--font-body);
+      font-weight: 900;
+      font-size: 12px;
+      text-align: center;
+      box-shadow: 2px 2px 0 #000;
+      cursor: pointer;
+    }
+    .target-pill.selected {
+      background: var(--yellow);
+      color: #000;
+      transform: translateY(-1px);
+    }
+    .target-desc {
+      font-size: 11px;
+      line-height: 1.35;
+      color: rgba(255, 255, 255, 0.85);
+      text-align: center;
+    }
+
+    /* Sticky Footer Play Button */
+    .start-footer {
+      width: 100%;
+      max-width: 440px;
+      flex: 0 0 auto;
+      padding: 8px 16px max(14px, env(safe-area-inset-bottom));
+      background: linear-gradient(180deg, rgba(23, 32, 63, 0) 0%, rgba(23, 32, 63, 0.96) 26%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      z-index: 25;
+    }
+    .play-btn {
+      width: 100%;
+      background: var(--lime);
+      color: #000;
+      font-family: var(--font-title);
+      font-size: 24px;
+      letter-spacing: 1px;
+      padding: 13px 20px;
+      border-radius: 16px;
+      border: 3.5px solid #000;
+      box-shadow: 5px 5px 0 #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ================= PLAY STAGE ================= */
+    #play-screen {
+      flex-direction: column;
+      z-index: 15;
+    }
+
+    /* 4px Top Edge Turbo Progress Line */
+    .turbo-edge-wrap {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.14);
+      z-index: 40;
+      pointer-events: none;
+    }
+    .turbo-edge-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--yellow), var(--lime));
+      transition: width 80ms linear;
+    }
+    .turbo-edge-wrap.turbo-active .turbo-edge-fill {
+      background: linear-gradient(90deg, #ffdd46, #75f94c, #53b5f9, #ffdd46);
+      background-size: 200% 100%;
+      animation: turboGlow 0.55s linear infinite;
+      box-shadow: 0 0 12px var(--lime);
+    }
+    @keyframes turboGlow {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 200% 50%; }
+    }
+
+    /* Minimalist Slim Transparent HUD (~56px) */
+    .hud-bar {
+      position: absolute;
+      top: max(6px, env(safe-area-inset-top));
+      left: 0;
+      right: 0;
+      height: 52px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 35;
+      pointer-events: none;
+    }
+    .hud-score {
+      font-family: 'Luckiest Guy', 'Noto Sans KR', sans-serif;
+      font-size: 30px;
+      line-height: 1;
+      color: #ffffff;
+      text-shadow:
+        -2px -2px 0 #000,
+         2px -2px 0 #000,
+        -2px  2px 0 #000,
+         2px  2px 0 #000,
+         0px  3px 0 #000;
+    }
+    .hud-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      pointer-events: auto;
+    }
+    .hud-level {
+      font-size: 13px;
+      font-weight: 900;
+      color: var(--yellow);
+      text-shadow: 1.5px 1.5px 0 #000, -1px -1px 0 #000;
+      background: rgba(0, 0, 0, 0.35);
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 2px solid #000;
+    }
+    .hud-pause-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.92);
+      color: #000;
+      border: 2.5px solid #000;
+      box-shadow: 2px 2px 0 #000;
+      font-weight: 900;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+
+    /* Full-bleed Stage */
+    .stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      z-index: 10;
+    }
+    .ground-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 18%;
+      height: 4px;
+      background: #000;
+      z-index: 12;
+    }
+    .ground-fill {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(82%);
+      bottom: 0;
+      background: linear-gradient(180deg, #3b2d7a 0%, #1a153a 100%);
+      z-index: 11;
+    }
+    .ground-stripes {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 200%;
+      height: 12px;
+      background: repeating-linear-gradient(
+        90deg,
+        rgba(255, 221, 70, 0.32) 0px,
+        rgba(255, 221, 70, 0.32) 28px,
+        transparent 28px,
+        transparent 64px
+      );
+      pointer-events: none;
+    }
+
+    /* Runner (40% scale: ~38.4 x 50.4 px) */
+    .runner {
+      position: absolute;
+      left: 22%;
+      width: 38.4px;
+      height: 50.4px;
+      transform: translateX(-50%);
+      z-index: 20;
+      pointer-events: none;
+    }
+    .runner-shadow {
+      position: absolute;
+      left: 22%;
+      width: 30px;
+      height: 7px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.42);
+      transform: translateX(-50%);
+      z-index: 15;
+      pointer-events: none;
+    }
+    .runner-head-wrap {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: 32px;
+      height: 32px;
+      margin-left: -16px;
+      transform-origin: center bottom;
+      z-index: 3;
+    }
+    .runner-face {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      border: 2.5px solid #000;
+      box-shadow: 2px 2px 0 #000;
+      background: var(--sky);
+      object-fit: cover;
+      object-position: center top;
+      display: block;
+    }
+    .runner-body {
+      position: absolute;
+      top: 28px;
+      left: 50%;
+      width: 18px;
+      height: 13px;
+      margin-left: -9px;
+      background: var(--yellow);
+      border: 2px solid #000;
+      border-radius: 6px;
+      z-index: 2;
+    }
+    .runner-arm {
+      position: absolute;
+      top: 30px;
+      left: 50%;
+      width: 6px;
+      height: 10px;
+      margin-left: 4px;
+      background: #fff;
+      border: 1.5px solid #000;
+      border-radius: 4px;
+      transform-origin: top center;
+      z-index: 4;
+    }
+    .runner-leg {
+      position: absolute;
+      top: 39px;
+      left: 50%;
+      width: 6px;
+      height: 11px;
+      background: var(--sky);
+      border: 1.5px solid #000;
+      border-radius: 3px;
+      transform-origin: top center;
+      z-index: 1;
+    }
+    .runner-leg.left { margin-left: -7px; }
+    .runner-leg.right { margin-left: 1px; }
+
+    /* Combo Transient Pop near Runner */
+    .combo-pop {
+      position: absolute;
+      left: 22%;
+      font-family: 'Luckiest Guy', 'Noto Sans KR', sans-serif;
+      font-size: 16px;
+      color: var(--lime);
+      text-shadow: -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000;
+      pointer-events: none;
+      z-index: 25;
+      opacity: 0;
+      transform: translate(-50%, 0) scale(0.8);
+      transition: opacity 150ms ease, transform 180ms ease;
+    }
+    .combo-pop.show {
+      opacity: 1;
+      transform: translate(-50%, -8px) scale(1);
+    }
+
+    /* Floating Score Pop (+30, +100, +10) */
+    .float-pop {
+      position: absolute;
+      font-family: 'Luckiest Guy', 'Noto Sans KR', sans-serif;
+      font-size: 15px;
+      color: var(--yellow);
+      text-shadow: -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000;
+      pointer-events: none;
+      z-index: 26;
+      animation: floatUp 620ms ease-out forwards;
+    }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translate(-50%, 0) scale(0.9); }
+      100% { opacity: 0; transform: translate(-50%, -32px) scale(1.1); }
+    }
+
+    /* Entities Layer */
+    .entities-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 18;
+      pointer-events: none;
+    }
+
+    /* Obstacles (CSS/DOM Sticker Shapes) */
+    .obs {
+      position: absolute;
+      transform: translateX(-50%);
+    }
+    /* Squirrel */
+    .obs-squirrel {
+      width: 34px;
+      height: 28px;
+    }
+    .obs-squirrel .sq-body {
+      position: absolute;
+      bottom: 0;
+      left: 6px;
+      width: 22px;
+      height: 18px;
+      background: #c96b2b;
+      border: 2.5px solid #000;
+      border-radius: 10px 12px 6px 6px;
+    }
+    .obs-squirrel .sq-tail {
+      position: absolute;
+      bottom: 4px;
+      right: 0;
+      width: 14px;
+      height: 22px;
+      background: #e0823d;
+      border: 2.5px solid #000;
+      border-radius: 10px 10px 4px 10px;
+      transform: rotate(15deg);
+    }
+    .obs-squirrel .sq-ear {
+      position: absolute;
+      top: 3px;
+      left: 8px;
+      width: 7px;
+      height: 8px;
+      background: #c96b2b;
+      border: 2px solid #000;
+      border-radius: 50% 50% 0 0;
+    }
+    .obs-squirrel .sq-eye {
+      position: absolute;
+      top: 12px;
+      left: 10px;
+      width: 4px;
+      height: 4px;
+      background: #000;
+      border-radius: 50%;
+    }
+
+    /* Cone */
+    .obs-cone {
+      width: 26px;
+      height: 34px;
+    }
+    .obs-cone .cone-body {
+      position: absolute;
+      bottom: 4px;
+      left: 3px;
+      width: 20px;
+      height: 30px;
+      background: repeating-linear-gradient(180deg, #ff6b2b 0 9px, #ffffff 9px 15px);
+      clip-path: polygon(35% 0%, 65% 0%, 100% 100%, 0% 100%);
+      border-bottom: 2.5px solid #000;
+    }
+    .obs-cone .cone-outline {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 26px;
+      height: 6px;
+      background: #ff6b2b;
+      border: 2px solid #000;
+      border-radius: 3px;
+    }
+
+    /* Crate & Tall Crate */
+    .obs-crate {
+      width: 34px;
+      height: 34px;
+      background: #d48c46;
+      border: 2.5px solid #000;
+      box-shadow: 2.5px 2.5px 0 #000;
+      border-radius: 5px;
+    }
+    .obs-crate::after {
+      content: "";
+      position: absolute;
+      inset: 5px;
+      border: 2px solid #000;
+      background: linear-gradient(135deg, transparent 45%, #000 45%, #000 55%, transparent 55%);
+    }
+    .obs-tall-crate {
+      width: 34px;
+      height: 54px;
+      background: #b86f2c;
+      border: 2.5px solid #000;
+      box-shadow: 2.5px 2.5px 0 #000;
+      border-radius: 5px;
+    }
+    .obs-tall-crate::after {
+      content: "";
+      position: absolute;
+      inset: 5px;
+      border: 2px solid #000;
+      background: linear-gradient(135deg, transparent 46%, #000 46%, #000 54%, transparent 54%);
+    }
+
+    /* Barrier */
+    .obs-barrier {
+      width: 44px;
+      height: 36px;
+    }
+    .obs-barrier .bar-top {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 44px;
+      height: 16px;
+      background: repeating-linear-gradient(-45deg, var(--yellow) 0 8px, #000 8px 16px);
+      border: 2.5px solid #000;
+      border-radius: 4px;
+    }
+    .obs-barrier .bar-leg1,
+    .obs-barrier .bar-leg2 {
+      position: absolute;
+      bottom: 0;
+      width: 6px;
+      height: 22px;
+      background: #999;
+      border: 2px solid #000;
+    }
+    .obs-barrier .bar-leg1 { left: 6px; }
+    .obs-barrier .bar-leg2 { right: 6px; }
+
+    /* Bomb */
+    .obs-bomb {
+      width: 32px;
+      height: 34px;
+    }
+    .obs-bomb .bomb-ball {
+      position: absolute;
+      bottom: 0;
+      left: 2px;
+      width: 28px;
+      height: 28px;
+      background: #222;
+      border: 2.5px solid #000;
+      border-radius: 50%;
+      box-shadow: 2px 2px 0 #000;
+    }
+    .obs-bomb .bomb-spark {
+      position: absolute;
+      top: 0;
+      right: 3px;
+      width: 10px;
+      height: 10px;
+      background: var(--red);
+      border: 2px solid #000;
+      border-radius: 50%;
+      animation: pulseSpark 0.25s infinite alternate;
+    }
+    @keyframes pulseSpark {
+      from { transform: scale(0.8); background: var(--yellow); }
+      to { transform: scale(1.2); background: var(--red); }
+    }
+
+    /* Collectibles */
+    .item-coin {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--gold);
+      border: 2.5px solid #000;
+      box-shadow: 2px 2px 0 #000;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 12px;
+      color: #000;
+    }
+    .item-star {
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      line-height: 1;
+      filter: drop-shadow(2px 2px 0 #000);
+      animation: starSpin 1.4s ease-in-out infinite alternate;
+    }
+    @keyframes starSpin {
+      from { transform: translateX(-50%) rotate(-10deg) scale(0.95); }
+      to { transform: translateX(-50%) rotate(10deg) scale(1.08); }
+    }
+
+    /* Countdown Overlay */
+    .countdown-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      z-index: 30;
+      pointer-events: none;
+    }
+    .countdown-overlay.active {
+      display: flex;
+    }
+    .countdown-num {
+      font-family: 'Luckiest Guy', 'Noto Sans KR', sans-serif;
+      font-size: 64px;
+      color: var(--yellow);
+      text-shadow:
+        -3px -3px 0 #000,
+         3px -3px 0 #000,
+        -3px  3px 0 #000,
+         3px  3px 0 #000,
+         0px  6px 0 #000;
+      animation: popScale 420ms ease;
+    }
+    .countdown-hint {
+      background: rgba(0, 0, 0, 0.65);
+      border: 2px solid #000;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      padding: 7px 16px;
+      border-radius: 999px;
+    }
+    @keyframes popScale {
+      0% { transform: scale(0.5); opacity: 0; }
+      70% { transform: scale(1.12); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    /* ================= OVERLAYS (PAUSE / GAME OVER / SUCCESS / MODALS) ================= */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 16, 40, 0.78);
+      backdrop-filter: blur(6px);
+      z-index: 50;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: max(64px, calc(env(safe-area-inset-top) + 56px)) 16px max(18px, env(safe-area-inset-bottom));
+      overflow-y: auto;
+    }
+    .overlay.active {
+      display: flex;
+    }
+    .overlay-card {
+      width: 100%;
+      max-width: 370px;
+      background: #1d224c;
+      border: 3.5px solid #000;
+      border-radius: 22px;
+      box-shadow: 6px 6px 0 #000;
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      text-align: center;
+      position: relative;
+      animation: popScale 240ms ease;
+    }
+    .overlay-title {
+      margin: 0;
+      font-family: 'Luckiest Guy', 'Noto Sans KR', sans-serif;
+      font-size: 30px;
+      line-height: 1.1;
+      color: var(--yellow);
+      text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 3px 0 #000;
+    }
+    .overlay-title.red { color: #ff6b6b; }
+    .overlay-title.lime { color: var(--lime); }
+
+    .rank-line {
+      font-size: 14px;
+      font-weight: 900;
+      color: var(--sky);
+    }
+    .final-score {
+      font-family: 'Luckiest Guy', 'Noto Sans KR', sans-serif;
+      font-size: 46px;
+      line-height: 1;
+      color: #ffffff;
+      text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 4px 0 #000;
+    }
+    .pill-badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 2px solid #000;
+      font-size: 12px;
+      font-weight: 900;
+      color: #000;
+      background: var(--yellow);
+      box-shadow: 2px 2px 0 #000;
+    }
+    .pill-badge.white { background: #ffffff; }
+    .pill-badge.lime { background: var(--lime); }
+    .pill-badge.best {
+      background: var(--gold);
+      animation: pulseSpark 0.6s infinite alternate;
+    }
+
+    .stats-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+      margin-top: 2px;
+    }
+    .stat-box {
+      background: rgba(255, 255, 255, 0.08);
+      border: 2px solid #000;
+      border-radius: 12px;
+      padding: 7px 4px;
+    }
+    .stat-k {
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.72);
+      font-weight: 700;
+    }
+    .stat-v {
+      font-size: 14px;
+      font-weight: 900;
+      color: #fff;
+      margin-top: 2px;
+    }
+
+    .btn-row {
+      width: 100%;
+      display: flex;
+      gap: 8px;
+      margin-top: 4px;
+      flex-wrap: wrap;
+    }
+    .btn-action {
+      flex: 1 1 130px;
+      padding: 11px 12px;
+      border-radius: 14px;
+      border: 3px solid #000;
+      box-shadow: 3.5px 3.5px 0 #000;
+      font-family: var(--font-body);
+      font-weight: 900;
+      font-size: 14px;
+      color: #000;
+      background: var(--lime);
+    }
+    .btn-action.secondary { background: #ffffff; }
+    .btn-action.sky { background: var(--sky); }
+    .btn-action.yellow { background: var(--yellow); }
+
+    /* Celebration Face & Confetti */
+    .cheer-hero {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .cheer-face {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      border: 3px solid #000;
+      box-shadow: 3px 3px 0 #000;
+      background: var(--sky);
+      object-fit: cover;
+      object-position: center top;
+      animation: cheerBounce 0.6s ease-in-out infinite alternate;
+    }
+    @keyframes cheerBounce {
+      from { transform: translateY(0) rotate(-6deg); }
+      to { transform: translateY(-8px) rotate(6deg); }
+    }
+    .cheer-trophy {
+      font-size: 40px;
+      filter: drop-shadow(2px 2px 0 #000);
+      animation: cheerBounce 0.55s 0.15s ease-in-out infinite alternate;
+    }
+    .confetti-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 60;
+    }
+    .confetti-piece {
+      position: absolute;
+      width: 10px;
+      height: 14px;
+      border: 1.5px solid #000;
+      top: -20px;
+      animation: confettiFall linear forwards;
+    }
+    @keyframes confettiFall {
+      to { transform: translateY(105vh) rotate(720deg); opacity: 0.9; }
+    }
+
+    /* Modals (Wallpaper Modal & Prompt Modal) */
+    .modal-close-x {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 2px solid #000;
+      background: #fff;
+      color: #000;
+      font-weight: 900;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .modal-sub {
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.4;
+      color: #fff;
+      margin: 0;
+    }
+    .modal-aux {
+      font-size: 11px;
+      line-height: 1.4;
+      color: rgba(255, 255, 255, 0.78);
+      margin: 0;
+    }
+    .thumb-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      max-height: 190px;
+      overflow-y: auto;
+      padding: 2px;
+    }
+    .thumb-item {
+      position: relative;
+      aspect-ratio: 1;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 2.5px solid #000;
+      background: #111;
+    }
+    .thumb-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .thumb-num {
+      position: absolute;
+      left: 4px;
+      top: 4px;
+      background: var(--yellow);
+      color: #000;
+      border: 1.5px solid #000;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 900;
+      padding: 1px 6px;
+    }
+    .thumb-del {
+      position: absolute;
+      right: 4px;
+      top: 4px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 1.5px solid #000;
+      background: var(--red);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 900;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .empty-wp {
+      width: 100%;
+      padding: 18px 10px;
+      border: 2px dashed rgba(255, 255, 255, 0.35);
+      border-radius: 12px;
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.75);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- Ambient Stars -->
+    <div class="bg-stars" id="bg-stars"></div>
+
+    <!-- Wallpaper Crossfade Layers (Play Screen) -->
+    <div class="wallpaper-layer" id="wp-layer-a"></div>
+    <div class="wallpaper-layer" id="wp-layer-b"></div>
+    <div class="wallpaper-scrim" id="wp-scrim"></div>
+
+    <!-- ================= START SCREEN ================= -->
+    <section class="screen active" id="start-screen">
+      <div class="start-scroll">
+        <div class="start-top-row">
+          <div class="lang-pill" role="group" aria-label="Language">
+            <button type="button" class="lang-btn" id="btn-lang-ko" data-lang="ko">한</button>
+            <button type="button" class="lang-btn" id="btn-lang-en" data-lang="en">En</button>
+          </div>
+          <div class="best-mini">
+            <span data-i18n="bestLabel">최고 기록</span>
+            <span id="start-best-val">0</span>
+          </div>
+        </div>
+
+        <h1 class="game-title">JOSHUA RUN</h1>
+
+        <!-- Face Card -->
+        <div class="face-card">
+          <div class="face-preview-wrap">
+            <img id="start-face-img" src="./assets/joshua-face.webp" alt="Joshua" />
+          </div>
+          <div class="face-controls">
+            <div class="face-btn-row">
+              <button type="button" class="btn-small btn-press" id="btn-change-face" data-i18n="changeFace">얼굴 바꾸기</button>
+              <button type="button" class="btn-link" id="btn-reset-face" data-i18n="resetFace" style="display:none;">원래 얼굴로 되돌리기</button>
+            </div>
+            <div class="privacy-note" data-i18n="facePrivacy">사진은 이 기기에만 저장되고, 이 게임에서만 사용됩니다.</div>
+          </div>
+          <input type="file" id="input-face-file" accept="image/*" hidden />
+        </div>
+
+        <!-- 3-Step Guide + Points + Turbo -->
+        <div class="info-panel">
+          <div class="steps-row">
+            <div class="step-chip">
+              <div class="step-num">1</div>
+              <div data-i18n="step1">탭해서 점프</div>
+            </div>
+            <div class="step-chip">
+              <div class="step-num">2</div>
+              <div data-i18n="step2">공중에서 더블 점프</div>
+            </div>
+            <div class="step-chip">
+              <div class="step-num">3</div>
+              <div data-i18n="step3">코인·별 수집</div>
+            </div>
+          </div>
+
+          <div class="points-grid">
+            <div class="point-chip coin"><span data-i18n="coinName">코인</span><span>+30</span></div>
+            <div class="point-chip star"><span data-i18n="starName">별</span><span>+100</span></div>
+            <div class="point-chip clear"><span data-i18n="clearName">통과</span><span>+10</span></div>
+            <div class="point-chip crash"><span data-i18n="crashName">충돌</span><span data-i18n="gameOverShort">게임 오버</span></div>
+          </div>
+
+          <div class="turbo-line" data-i18n="turboLine">⚡ 게이지가 가득 차면 터보 발동! 점수 2배!</div>
+        </div>
+
+        <!-- Target Level & Wallpapers -->
+        <div class="target-panel">
+          <div class="target-header">
+            <span class="target-label" data-i18n="targetLabel">목표 레벨</span>
+            <button type="button" class="wallpaper-btn btn-press" id="btn-open-wallpapers">🖼️ <span id="wp-btn-text">배경 바꾸기</span></button>
+          </div>
+          <div class="target-pills" id="target-pills">
+            <button type="button" class="target-pill" data-target="3">3</button>
+            <button type="button" class="target-pill" data-target="5">5</button>
+            <button type="button" class="target-pill" data-target="10">10</button>
+            <button type="button" class="target-pill" data-target="15">15</button>
+            <button type="button" class="target-pill" data-target="20">20</button>
+            <button type="button" class="target-pill" data-target="endless" data-i18n="endless">끝없이</button>
+          </div>
+          <div class="target-desc" id="target-desc">레벨은 15초마다 1씩 올라가며, 끝이 없어요.</div>
+        </div>
+      </div>
+
+      <div class="start-footer">
+        <button type="button" class="play-btn btn-press" id="btn-start-play">▶ <span data-i18n="play">시작</span></button>
+      </div>
+    </section>
+
+    <!-- ================= PLAY SCREEN ================= -->
+    <section class="screen" id="play-screen">
+      <!-- 4px Top Edge Turbo Progress Line -->
+      <div class="turbo-edge-wrap" id="turbo-edge-wrap">
+        <div class="turbo-edge-fill" id="turbo-edge-fill"></div>
+      </div>
+
+      <!-- Minimalist Slim Transparent HUD -->
+      <div class="hud-bar">
+        <div class="hud-score" id="hud-score">0</div>
+        <div class="hud-right">
+          <div class="hud-level" id="hud-level">레벨 1</div>
+          <button type="button" class="hud-pause-btn btn-press" id="btn-pause" aria-label="Pause">⏸</button>
+        </div>
+      </div>
+
+      <!-- Stage -->
+      <div class="stage" id="stage">
+        <div class="ground-fill">
+          <div class="ground-stripes" id="ground-stripes"></div>
+        </div>
+        <div class="ground-line" id="ground-line"></div>
+
+        <div class="runner-shadow" id="runner-shadow"></div>
+        <div class="runner" id="runner">
+          <div class="runner-head-wrap" id="runner-head-wrap">
+            <img class="runner-face" id="runner-face-img" src="./assets/joshua-face.webp" alt="Runner" />
+          </div>
+          <div class="runner-body"></div>
+          <div class="runner-arm" id="runner-arm"></div>
+          <div class="runner-leg left" id="runner-leg-l"></div>
+          <div class="runner-leg right" id="runner-leg-r"></div>
+        </div>
+
+        <div class="combo-pop" id="combo-pop">×2</div>
+        <div class="entities-layer" id="entities-layer"></div>
+      </div>
+
+      <!-- Countdown Overlay -->
+      <div class="countdown-overlay" id="countdown-overlay">
+        <div class="countdown-num" id="countdown-num">3</div>
+        <div class="countdown-hint" data-i18n="tapToJump">탭해서 점프하세요</div>
+      </div>
+    </section>
+
+    <!-- ================= PAUSE OVERLAY ================= -->
+    <div class="overlay" id="pause-overlay">
+      <div class="overlay-card">
+        <h2 class="overlay-title" data-i18n="pauseTitle">일시정지</h2>
+        <div class="btn-row">
+          <button type="button" class="btn-action btn-press" id="btn-resume" data-i18n="resume">계속하기</button>
+          <button type="button" class="btn-action yellow btn-press" id="btn-mute-toggle">🔊 소리 켜짐</button>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn-action sky btn-press" id="btn-pause-restart" data-i18n="restart">다시 시작</button>
+          <button type="button" class="btn-action secondary btn-press" id="btn-pause-home" data-i18n="home">처음 화면</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= GAME OVER OVERLAY ================= -->
+    <div class="overlay" id="gameover-overlay">
+      <div class="overlay-card">
+        <h2 class="overlay-title red" data-i18n="wipeout">부딪혔어요!</h2>
+        <div class="rank-line" id="go-rank">★ 너무 대단해 ★</div>
+        <div class="final-score" id="go-score">0</div>
+        <div class="pill-badge best" id="go-new-best" style="display:none;" data-i18n="newBest">★ 새 최고 기록! ★</div>
+        <div class="pill-badge white" id="go-missed-pill" style="display:none;">목표 미달성 — 레벨 1 / 3</div>
+
+        <div class="stats-grid" id="go-stats"></div>
+
+        <div class="btn-row">
+          <button type="button" class="btn-action btn-press" id="btn-go-again">↻ <span data-i18n="runAgain">다시 하기</span></button>
+          <button type="button" class="btn-action secondary btn-press" id="btn-go-home" data-i18n="home">처음 화면</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= SUCCESS OVERLAY ================= -->
+    <div class="overlay" id="success-overlay">
+      <div class="overlay-card">
+        <div class="cheer-hero">
+          <span class="cheer-trophy">🏆</span>
+          <img class="cheer-face" id="cheer-face-img" src="./assets/joshua-face.webp" alt="Joshua" />
+          <span class="cheer-trophy">🎉</span>
+        </div>
+        <h2 class="overlay-title lime" data-i18n="targetReachedTitle">★ 목표 달성! ★</h2>
+        <div class="pill-badge lime" data-i18n="targetReachedPill">목표 달성 ✓</div>
+        <div class="final-score" id="suc-score">0</div>
+        <div class="pill-badge best" id="suc-new-best" style="display:none;" data-i18n="newBest">★ 새 최고 기록! ★</div>
+
+        <div class="stats-grid" id="suc-stats"></div>
+
+        <div class="btn-row">
+          <button type="button" class="btn-action btn-press" id="btn-suc-again">↻ <span data-i18n="runAgain">다시 하기</span></button>
+          <button type="button" class="btn-action yellow btn-press" id="btn-suc-home" data-i18n="changeTarget">목표 변경</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= WALLPAPER MODAL ================= -->
+    <div class="overlay" id="wallpaper-modal">
+      <div class="overlay-card">
+        <button type="button" class="modal-close-x" id="btn-wp-close-x" aria-label="Close">×</button>
+        <h2 class="overlay-title" style="font-size:23px;" data-i18n="wpModalTitle">배경이미지 꾸미기</h2>
+        <p class="modal-sub" data-i18n="wpModalMain">각 레벨별로 게임 진행 시에 보여질 배경 이미지를 꾸밀 수 있어요</p>
+        <p class="modal-aux" data-i18n="wpModalAux">사진 개수는 목표 레벨과 같지 않아도 돼요. 레벨마다 순서대로 바뀌며, 사진이 끝나면 처음부터 다시 반복돼요.</p>
+
+        <div class="btn-row" style="justify-content:center;">
+          <button type="button" class="btn-action sky btn-press" id="btn-wp-add" style="flex:1;">📷 <span data-i18n="addPhotos">사진 추가</span></button>
+          <button type="button" class="btn-action secondary btn-press" id="btn-wp-remove-all" style="flex:0 0 auto; display:none;" data-i18n="removeAll">모두 지우기</button>
+        </div>
+        <input type="file" id="input-wp-files" accept="image/*" multiple hidden />
+
+        <div id="wp-grid-container" style="width:100%;"></div>
+
+        <p class="privacy-note" data-i18n="wpPrivacy">사진은 이 기기에만 저장되고, 이 게임의 배경으로만 사용됩니다.</p>
+
+        <div class="btn-row">
+          <button type="button" class="btn-action btn-press" id="btn-wp-done" data-i18n="done">완료</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= ASK-ONCE NO-WALLPAPER PROMPT ================= -->
+    <div class="overlay" id="prompt-wp-modal">
+      <div class="overlay-card">
+        <button type="button" class="modal-close-x" id="btn-prompt-close-x" aria-label="Close">×</button>
+        <h2 class="overlay-title" style="font-size:21px;">🖼️ JOSHUA RUN</h2>
+        <p class="modal-sub" data-i18n="promptNoWp">레벨 배경이 아직 없어요. 배경 사진을 설정할까요?</p>
+        <div class="btn-row">
+          <button type="button" class="btn-action sky btn-press" id="btn-prompt-set" data-i18n="setWallpapers">배경 설정하기</button>
+          <button type="button" class="btn-action btn-press" id="btn-prompt-go" data-i18n="startWithoutWp">그냥 시작</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="confetti-layer" id="confetti-layer"></div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ================= STORAGE KEYS =================
+      const STORAGE = {
+        BEST: 'jr_best_v1',
+        LANG: 'jr_lang_v1',
+        TARGET: 'jr_target_v1',
+        FACE: 'jr_face_v1',
+        WALLPAPERS: 'jr_wallpapers_v1',
+        MUTED: 'jr_muted_v1'
+      };
+      const DEFAULT_FACE = './assets/joshua-face.webp';
+
+      // ================= I18N =================
+      const I18N = {
+        ko: {
+          bestLabel: '최고 기록',
+          changeFace: '얼굴 바꾸기',
+          resetFace: '원래 얼굴로 되돌리기',
+          facePrivacy: '사진은 이 기기에만 저장되고, 이 게임에서만 사용됩니다.',
+          step1: '탭해서 점프',
+          step2: '공중에서 더블 점프',
+          step3: '코인·별 수집',
+          coinName: '코인',
+          starName: '별',
+          clearName: '통과',
+          crashName: '충돌',
+          gameOverShort: '게임 오버',
+          turboLine: '⚡ 게이지가 가득 차면 터보 발동! 점수 2배!',
+          targetLabel: '목표 레벨',
+          endless: '끝없이',
+          descEndless: '레벨은 15초마다 1씩 올라가며, 끝이 없어요.',
+          descTarget: '목표 레벨에 도달하면 run이 끝나요. (레벨은 15초마다 상승)',
+          changeWallpapers: '배경 바꾸기',
+          wallpapersCount: (n) => `배경 ${n}장`,
+          play: '시작',
+          tapToJump: '탭해서 점프하세요',
+          pauseTitle: '일시정지',
+          resume: '계속하기',
+          restart: '다시 시작',
+          home: '처음 화면',
+          soundOn: '🔊 소리 켜짐',
+          soundOff: '🔇 음소거',
+          wipeout: '부딪혔어요!',
+          newBest: '★ 새 최고 기록! ★',
+          runAgain: '다시 하기',
+          targetReachedTitle: '★ 목표 달성! ★',
+          targetReachedPill: '목표 달성 ✓',
+          changeTarget: '목표 변경',
+          wpModalTitle: '배경이미지 꾸미기',
+          wpModalMain: '각 레벨별로 게임 진행 시에 보여질 배경 이미지를 꾸밀 수 있어요',
+          wpModalAux: '사진 개수는 목표 레벨과 같지 않아도 돼요. 레벨마다 순서대로 바뀌며, 사진이 끝나면 처음부터 다시 반복돼요.',
+          addPhotos: '사진 추가',
+          removeAll: '모두 지우기',
+          wpEmpty: '아직 사진이 없어요. 사진을 추가하면 레벨마다 배경으로 나와요.',
+          wpPrivacy: '사진은 이 기기에만 저장되고, 이 게임의 배경으로만 사용됩니다.',
+          done: '완료',
+          promptNoWp: '레벨 배경이 아직 없어요. 배경 사진을 설정할까요?',
+          setWallpapers: '배경 설정하기',
+          startWithoutWp: '그냥 시작',
+          hudLevelTarget: (lv, t) => `레벨 ${lv} / ${t}`,
+          hudLevelEndless: (lv) => `레벨 ${lv}`,
+          missedTarget: (lv, t) => `목표 미달성 — 레벨 ${lv} / ${t}`,
+          statDist: '거리',
+          statCoins: '코인',
+          statCombo: '최고 콤보',
+          statTurbo: '터보 횟수',
+          statLevel: '레벨',
+          statBest: '최고 기록',
+          ranks: ['★ 워밍업 완료! ★', '★ 멋진 질주! ★', '★ 너무 대단해 ★', '★ 전설의 러너! ★']
+        },
+        en: {
+          bestLabel: 'BEST',
+          changeFace: 'Change face',
+          resetFace: 'Reset to original face',
+          facePrivacy: 'Your photo stays on this device and is only used in this game.',
+          step1: 'Tap to jump',
+          step2: 'Tap again mid-air',
+          step3: 'Grab coins & stars',
+          coinName: 'Coin',
+          starName: 'Star',
+          clearName: 'Clear',
+          crashName: 'Crash',
+          gameOverShort: 'GAME OVER',
+          turboLine: '⚡ Fill the meter for TURBO! DOUBLE POINTS!',
+          targetLabel: 'Target level',
+          endless: 'Endless',
+          descEndless: 'LEVEL rises by 1 every 15 seconds, with no maximum.',
+          descTarget: 'The run ends when you reach your target level. (Level up every 15s)',
+          changeWallpapers: 'Change wallpapers',
+          wallpapersCount: (n) => `${n} wallpaper${n > 1 ? 's' : ''}`,
+          play: 'PLAY',
+          tapToJump: 'Tap to jump',
+          pauseTitle: 'PAUSE',
+          resume: 'RESUME',
+          restart: 'RESTART',
+          home: 'Home',
+          soundOn: '🔊 Sound ON',
+          soundOff: '🔇 Muted',
+          wipeout: 'WIPEOUT!',
+          newBest: '★ NEW BEST! ★',
+          runAgain: 'RUN AGAIN',
+          targetReachedTitle: '★ Target reached! ★',
+          targetReachedPill: 'Target reached ✓',
+          changeTarget: 'Change target',
+          wpModalTitle: 'Customize Background Images',
+          wpModalMain: 'You can customize the background image shown for each level as you play.',
+          wpModalAux: "The number of photos doesn't need to match the target level. They change in order each level, and repeat from the first one when they run out.",
+          addPhotos: 'Add photos',
+          removeAll: 'Remove all',
+          wpEmpty: 'No photos yet. Add photos to show them as backgrounds each level.',
+          wpPrivacy: 'Your photos stay on this device and are only used as backgrounds in this game.',
+          done: 'Done',
+          promptNoWp: 'No level wallpapers set yet. Set wallpapers first?',
+          setWallpapers: 'Set wallpapers',
+          startWithoutWp: 'Start without wallpapers',
+          hudLevelTarget: (lv, t) => `LV ${lv} / ${t}`,
+          hudLevelEndless: (lv) => `LV ${lv}`,
+          missedTarget: (lv, t) => `Target missed — Level ${lv} / ${t}`,
+          statDist: 'DISTANCE',
+          statCoins: 'COINS',
+          statCombo: 'BEST COMBO',
+          statTurbo: 'TURBO',
+          statLevel: 'LEVEL',
+          statBest: 'BEST',
+          ranks: ['★ GOOD START! ★', '★ NICE RUN! ★', '★ SO AWESOME! ★', '★ LEGENDARY! ★']
+        }
+      };
+
+      // ================= GAME STATE =================
+      const GameState = {
+        screen: 'start', // 'start' | 'countdown' | 'playing' | 'paused' | 'gameover' | 'success'
+        lang: 'ko',
+        targetLevel: 'endless', // 3 | 5 | 10 | 15 | 20 | 'endless'
+        level: 1,
+        elapsedActive: 0,
+        score: 0,
+        coins: 0,
+        stars: 0,
+        bestCombo: 1,
+        combo: 1,
+        turbo: 0,
+        turboActive: false,
+        turboTimer: 0,
+        turboCount: 0,
+        distance: 0,
+        best: 0,
+        muted: false,
+        faceImage: DEFAULT_FACE,
+        wallpapers: []
+      };
+
+      // ================= WEB AUDIO SYNTH =================
+      let audioCtx = null;
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended' && !GameState.muted) {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+      function playTone(freqStart, freqEnd, duration, type = 'sine', vol = 0.14, delay = 0) {
+        if (GameState.muted) return;
+        ensureAudio();
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime + delay;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freqStart, now);
+        if (freqEnd !== freqStart) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+        }
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+      const SFX = {
+        click: () => playTone(520, 660, 0.045, 'triangle', 0.08),
+        jump: () => playTone(280, 560, 0.11, 'square', 0.09),
+        doubleJump: () => playTone(440, 880, 0.13, 'square', 0.1),
+        coin: () => { playTone(880, 1175, 0.07, 'sine', 0.12); playTone(1175, 1396, 0.08, 'sine', 0.11, 0.05); },
+        star: () => { playTone(1046, 1568, 0.09, 'triangle', 0.14); playTone(1568, 2093, 0.12, 'triangle', 0.14, 0.06); },
+        clear: () => playTone(523, 659, 0.07, 'sine', 0.07),
+        crash: () => { playTone(160, 48, 0.28, 'sawtooth', 0.18); playTone(110, 40, 0.32, 'triangle', 0.16, 0.04); },
+        tick: () => playTone(660, 660, 0.06, 'sine', 0.1),
+        go: () => { playTone(523, 784, 0.12, 'triangle', 0.14); playTone(784, 1046, 0.18, 'triangle', 0.14, 0.07); },
+        turbo: () => {
+          playTone(440, 880, 0.12, 'sawtooth', 0.1);
+          playTone(660, 1320, 0.16, 'sawtooth', 0.1, 0.08);
+        },
+        fanfare: () => {
+          const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+          notes.forEach((f, idx) => playTone(f, f * 1.02, 0.22, 'triangle', 0.18, idx * 0.1));
+          playTone(1046.5, 1046.5, 0.48, 'sine', 0.16, 0.5);
+        }
+      };
+
+      // ================= DOM REFS =================
+      const $ = (id) => document.getElementById(id);
+      const startScreen = $('start-screen');
+      const playScreen = $('play-screen');
+      const pauseOverlay = $('pause-overlay');
+      const gameoverOverlay = $('gameover-overlay');
+      const successOverlay = $('success-overlay');
+      const wallpaperModal = $('wallpaper-modal');
+      const promptWpModal = $('prompt-wp-modal');
+      const countdownOverlay = $('countdown-overlay');
+      const countdownNum = $('countdown-num');
+
+      const hudScore = $('hud-score');
+      const hudLevel = $('hud-level');
+      const turboEdgeWrap = $('turbo-edge-wrap');
+      const turboEdgeFill = $('turbo-edge-fill');
+
+      const stageEl = $('stage');
+      const runnerEl = $('runner');
+      const runnerShadowEl = $('runner-shadow');
+      const runnerHeadWrap = $('runner-head-wrap');
+      const runnerArm = $('runner-arm');
+      const runnerLegL = $('runner-leg-l');
+      const runnerLegR = $('runner-leg-r');
+      const comboPopEl = $('combo-pop');
+      const entitiesLayer = $('entities-layer');
+      const groundStripes = $('ground-stripes');
+
+      const wpLayerA = $('wp-layer-a');
+      const wpLayerB = $('wp-layer-b');
+      const wpScrim = $('wp-scrim');
+
+      // ================= INIT & LOAD SAVED =================
+      function initStars() {
+        const container = $('bg-stars');
+        for (let i = 0; i < 28; i++) {
+          const s = document.createElement('div');
+          s.className = 'bg-star';
+          s.style.left = Math.random() * 100 + '%';
+          s.style.top = Math.random() * 78 + '%';
+          s.style.animationDelay = (Math.random() * 3.2).toFixed(2) + 's';
+          container.appendChild(s);
+        }
+      }
+
+      function loadSavedState() {
+        GameState.best = parseInt(localStorage.getItem(STORAGE.BEST) || '0', 10) || 0;
+        GameState.muted = localStorage.getItem(STORAGE.MUTED) === 'true';
+
+        // URL ?lang= overrides localStorage if provided
+        const urlLang = new URLSearchParams(window.location.search).get('lang');
+        const savedLang = localStorage.getItem(STORAGE.LANG);
+        if (urlLang === 'en' || urlLang === 'ko') {
+          GameState.lang = urlLang;
+        } else if (savedLang === 'en' || savedLang === 'ko') {
+          GameState.lang = savedLang;
+        } else {
+          GameState.lang = 'ko';
+        }
+
+        const savedTarget = localStorage.getItem(STORAGE.TARGET);
+        if (savedTarget && ['3', '5', '10', '15', '20', 'endless'].includes(savedTarget)) {
+          GameState.targetLevel = savedTarget === 'endless' ? 'endless' : parseInt(savedTarget, 10);
+        } else {
+          GameState.targetLevel = 'endless';
+        }
+
+        const savedFace = localStorage.getItem(STORAGE.FACE);
+        if (savedFace) {
+          GameState.faceImage = savedFace;
+        }
+
+        try {
+          const savedWp = JSON.parse(localStorage.getItem(STORAGE.WALLPAPERS) || '[]');
+          if (Array.isArray(savedWp)) GameState.wallpapers = savedWp;
+        } catch {
+          GameState.wallpapers = [];
+        }
+      }
+
+      // ================= UI SYNC =================
+      function applyLang() {
+        const t = I18N[GameState.lang];
+        document.documentElement.lang = GameState.lang;
+        $('btn-lang-ko').classList.toggle('active', GameState.lang === 'ko');
+        $('btn-lang-en').classList.toggle('active', GameState.lang === 'en');
+
+        document.querySelectorAll('[data-i18n]').forEach((el) => {
+          const key = el.getAttribute('data-i18n');
+          if (t[key] && typeof t[key] === 'string') {
+            el.textContent = t[key];
+          }
+        });
+
+        $('start-best-val').textContent = GameState.best.toLocaleString();
+        $('target-desc').textContent = GameState.targetLevel === 'endless' ? t.descEndless : t.descTarget;
+        $('wp-btn-text').textContent = GameState.wallpapers.length > 0
+          ? t.wallpapersCount(GameState.wallpapers.length)
+          : t.changeWallpapers;
+        $('btn-mute-toggle').textContent = GameState.muted ? t.soundOff : t.soundOn;
+        updateHudLevel();
+        renderWallpaperGrid();
+      }
+
+      function applyFaceUI() {
+        const src = GameState.faceImage || DEFAULT_FACE;
+        $('start-face-img').src = src;
+        $('runner-face-img').src = src;
+        $('cheer-face-img').src = src;
+        $('btn-reset-face').style.display = (src !== DEFAULT_FACE) ? 'inline-block' : 'none';
+      }
+
+      function applyTargetUI() {
+        const val = String(GameState.targetLevel);
+        document.querySelectorAll('.target-pill').forEach((btn) => {
+          btn.classList.toggle('selected', btn.getAttribute('data-target') === val);
+        });
+        const t = I18N[GameState.lang];
+        $('target-desc').textContent = GameState.targetLevel === 'endless' ? t.descEndless : t.descTarget;
+      }
+
+      function setLang(lang) {
+        GameState.lang = lang;
+        localStorage.setItem(STORAGE.LANG, lang);
+        const url = new URL(window.location);
+        url.searchParams.set('lang', lang);
+        window.history.replaceState({}, '', url);
+        applyLang();
+      }
+
+      // ================= IMAGE COMPRESSION HELPERS =================
+      function compressFaceImage(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const size = Math.min(img.width, img.height);
+              const sx = (img.width - size) / 2;
+              const sy = 0; // top-center square crop
+              const outSize = Math.min(512, size);
+              const canvas = document.createElement('canvas');
+              canvas.width = outSize;
+              canvas.height = outSize;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, sx, sy, size, size, 0, 0, outSize, outSize);
+              resolve(canvas.toDataURL('image/jpeg', 0.85));
+            };
+            img.onerror = reject;
+            img.src = reader.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function compressWallpaperImage(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const maxDim = 1024;
+              let w = img.width;
+              let h = img.height;
+              if (w > maxDim || h > maxDim) {
+                if (w >= h) {
+                  h = Math.round((h * maxDim) / w);
+                  w = maxDim;
+                } else {
+                  w = Math.round((w * maxDim) / h);
+                  h = maxDim;
+                }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', 0.78));
+            };
+            img.onerror = reject;
+            img.src = reader.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      // ================= WALLPAPER MODAL & PLAY CROSSFADE =================
+      let activeWpSlot = 'a';
+      function updateStageWallpaper(levelNum, immediate = false) {
+        if (GameState.screen === 'start' || GameState.wallpapers.length === 0) {
+          wpLayerA.classList.remove('active');
+          wpLayerB.classList.remove('active');
+          wpScrim.classList.remove('visible');
+          return;
+        }
+        const idx = (levelNum - 1) % GameState.wallpapers.length;
+        const url = GameState.wallpapers[idx];
+        wpScrim.classList.add('visible');
+
+        if (immediate) {
+          wpLayerA.style.backgroundImage = `url("${url}")`;
+          wpLayerA.classList.add('active');
+          wpLayerB.classList.remove('active');
+          activeWpSlot = 'a';
+          return;
+        }
+
+        if (activeWpSlot === 'a') {
+          wpLayerB.style.backgroundImage = `url("${url}")`;
+          wpLayerB.classList.add('active');
+          wpLayerA.classList.remove('active');
+          activeWpSlot = 'b';
+        } else {
+          wpLayerA.style.backgroundImage = `url("${url}")`;
+          wpLayerA.classList.add('active');
+          wpLayerB.classList.remove('active');
+          activeWpSlot = 'a';
+        }
+      }
+
+      function saveWallpapers() {
+        try {
+          localStorage.setItem(STORAGE.WALLPAPERS, JSON.stringify(GameState.wallpapers));
+        } catch {
+          // ignore quota error
+        }
+        applyLang();
+      }
+
+      function renderWallpaperGrid() {
+        const container = $('wp-grid-container');
+        const t = I18N[GameState.lang];
+        const removeAllBtn = $('btn-wp-remove-all');
+        if (GameState.wallpapers.length === 0) {
+          removeAllBtn.style.display = 'none';
+          container.innerHTML = `<div class="empty-wp">${t.wpEmpty}</div>`;
+          return;
+        }
+        removeAllBtn.style.display = 'inline-block';
+        const grid = document.createElement('div');
+        grid.className = 'thumb-grid';
+        GameState.wallpapers.forEach((src, idx) => {
+          const item = document.createElement('div');
+          item.className = 'thumb-item';
+          const img = document.createElement('img');
+          img.src = src;
+          img.alt = `Wallpaper ${idx + 1}`;
+          const num = document.createElement('span');
+          num.className = 'thumb-num';
+          num.textContent = String(idx + 1);
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'thumb-del';
+          del.textContent = '×';
+          del.onclick = () => {
+            SFX.click();
+            GameState.wallpapers.splice(idx, 1);
+            saveWallpapers();
+          };
+          item.appendChild(img);
+          item.appendChild(num);
+          item.appendChild(del);
+          grid.appendChild(item);
+        });
+        container.innerHTML = '';
+        container.appendChild(grid);
+      }
+
+      // ================= PHYSICS & RUNNER ENGINE =================
+      const RUNNER_W = 38.4;
+      const RUNNER_H = 50.4;
+      const GRAVITY = 2150;
+      const JUMP_VEL = 730;
+      const DOUBLE_JUMP_VEL = 660;
+
+      let runnerY = 0; // height above ground
+      let runnerVy = 0;
+      let jumpsUsed = 0;
+      let bobPhase = 0;
+      let landShakeTimer = 0;
+      let stripeOffset = 0;
+
+      let entities = []; // { id, kind, x, y, w, h, el, passed, collected }
+      let spawnTimer = 0;
+      let itemTimer = 0;
+      let rafId = null;
+      let lastTime = 0;
+      let countdownTimerId = null;
+
+      function getGroundY() {
+        return Math.round(stageEl.clientHeight * 0.82);
+      }
+
+      function getRunnerX() {
+        return Math.round(stageEl.clientWidth * 0.22);
+      }
+
+      function getCurrentSpeed() {
+        // Speed ramps up over 60 seconds (around level 5) and caps
+        const tNorm = Math.min(1, GameState.elapsedActive / 60);
+        const base = 240 + tNorm * 230;
+        return GameState.turboActive ? base * 1.12 : base;
+      }
+
+      function updateHudLevel() {
+        const t = I18N[GameState.lang];
+        if (GameState.targetLevel === 'endless') {
+          hudLevel.textContent = t.hudLevelEndless(GameState.level);
+        } else {
+          hudLevel.textContent = t.hudLevelTarget(GameState.level, GameState.targetLevel);
+        }
+      }
+
+      function updateHudScore() {
+        hudScore.textContent = GameState.score.toLocaleString();
+      }
+
+      function updateTurboLine() {
+        turboEdgeFill.style.width = `${Math.min(100, Math.max(0, GameState.turbo))}%`;
+        turboEdgeWrap.classList.toggle('turbo-active', GameState.turboActive);
+      }
+
+      function addTurbo(amount) {
+        if (GameState.turboActive) return;
+        GameState.turbo = Math.min(100, GameState.turbo + amount);
+        if (GameState.turbo >= 100) {
+          GameState.turboActive = true;
+          GameState.turboTimer = 6.0;
+          GameState.turboCount += 1;
+          SFX.turbo();
+        }
+        updateTurboLine();
+      }
+
+      function showFloatPop(x, y, text, color = '#FFDD46') {
+        const el = document.createElement('div');
+        el.className = 'float-pop';
+        el.textContent = text;
+        el.style.left = x + 'px';
+        el.style.top = y + 'px';
+        el.style.color = color;
+        entitiesLayer.appendChild(el);
+        setTimeout(() => el.remove(), 630);
+      }
+
+      function updateComboPop() {
+        if (GameState.combo >= 2) {
+          comboPopEl.textContent = `×${GameState.combo}`;
+          comboPopEl.style.top = (getGroundY() - RUNNER_H - runnerY - 22) + 'px';
+          comboPopEl.classList.add('show');
+        } else {
+          comboPopEl.classList.remove('show');
+        }
+      }
+
+      function createObstacleElement(kind) {
+        const el = document.createElement('div');
+        el.className = 'obs';
+        if (kind === 'squirrel') {
+          el.classList.add('obs-squirrel');
+          el.innerHTML = '<div class="sq-tail"></div><div class="sq-ear"></div><div class="sq-body"></div><div class="sq-eye"></div>';
+          return { el, w: 34, h: 28 };
+        }
+        if (kind === 'cone') {
+          el.classList.add('obs-cone');
+          el.innerHTML = '<div class="cone-body"></div><div class="cone-outline"></div>';
+          return { el, w: 26, h: 34 };
+        }
+        if (kind === 'crate') {
+          el.classList.add('obs-crate');
+          return { el, w: 34, h: 34 };
+        }
+        if (kind === 'tallCrate') {
+          el.classList.add('obs-tall-crate');
+          return { el, w: 34, h: 54 };
+        }
+        if (kind === 'barrier') {
+          el.classList.add('obs-barrier');
+          el.innerHTML = '<div class="bar-leg1"></div><div class="bar-leg2"></div><div class="bar-top"></div>';
+          return { el, w: 44, h: 36 };
+        }
+        // bomb
+        el.classList.add('obs-bomb');
+        el.innerHTML = '<div class="bomb-spark"></div><div class="bomb-ball"></div>';
+        return { el, w: 32, h: 34 };
+      }
+
+      function spawnObstacle() {
+        const pool = ['squirrel', 'cone', 'crate'];
+        if (GameState.level >= 2) pool.push('barrier', 'bomb');
+        if (GameState.level >= 3) pool.push('tallCrate');
+
+        const kind = pool[Math.floor(Math.random() * pool.length)];
+        const { el, w, h } = createObstacleElement(kind);
+        const startX = stageEl.clientWidth + 60;
+        const groundY = getGroundY();
+
+        el.style.left = startX + 'px';
+        el.style.top = (groundY - h) + 'px';
+        entitiesLayer.appendChild(el);
+
+        entities.push({
+          type: 'obs',
+          kind,
+          x: startX,
+          y: 0, // height above ground
+          w,
+          h,
+          el,
+          passed: false
+        });
+      }
+
+      function spawnCollectible() {
+        const isStar = Math.random() < 0.24;
+        const el = document.createElement('div');
+        el.className = isStar ? 'item-star' : 'item-coin';
+        el.textContent = isStar ? '⭐' : 'C';
+        const w = isStar ? 28 : 24;
+        const h = isStar ? 28 : 24;
+        const startX = stageEl.clientWidth + 55;
+        const heightAboveGround = isStar ? (85 + Math.random() * 55) : (26 + Math.random() * 88);
+        const groundY = getGroundY();
+
+        el.style.left = startX + 'px';
+        el.style.top = (groundY - heightAboveGround - h) + 'px';
+        entitiesLayer.appendChild(el);
+
+        entities.push({
+          type: isStar ? 'star' : 'coin',
+          x: startX,
+          y: heightAboveGround,
+          w,
+          h,
+          el,
+          collected: false
+        });
+      }
+
+      function clearEntities() {
+        entitiesLayer.innerHTML = '';
+        entities = [];
+      }
+
+      function renderRunner(dt) {
+        const groundY = getGroundY();
+        const runnerTop = groundY - RUNNER_H - runnerY;
+        runnerEl.style.top = runnerTop + 'px';
+
+        // Shadow shrinks when jumping
+        const shadowScale = Math.max(0.35, 1 - runnerY / 180);
+        runnerShadowEl.style.top = (groundY - 3) + 'px';
+        runnerShadowEl.style.transform = `translateX(-50%) scale(${shadowScale.toFixed(2)})`;
+        runnerShadowEl.style.opacity = (0.42 * shadowScale).toFixed(2);
+
+        // Head-shake synced to running bob (only head/face rotates, body does not)
+        if (GameState.screen === 'playing') {
+          bobPhase += dt * (runnerY > 0 ? 6 : 15);
+          const legSwing = runnerY > 0 ? 18 : Math.sin(bobPhase) * 28;
+          runnerLegL.style.transform = `rotate(${legSwing}deg)`;
+          runnerLegR.style.transform = `rotate(${-legSwing}deg)`;
+          runnerArm.style.transform = `rotate(${-legSwing * 0.8}deg)`;
+
+          let headDeg = Math.sin(bobPhase) * 6;
+          if (landShakeTimer > 0) {
+            landShakeTimer -= dt;
+            headDeg = Math.sin(bobPhase * 2.4) * 13;
+          }
+          const bobY = runnerY === 0 ? Math.abs(Math.sin(bobPhase)) * -2.2 : 0;
+          runnerHeadWrap.style.transform = `translateY(${bobY.toFixed(1)}px) rotate(${headDeg.toFixed(1)}deg)`;
+        } else {
+          runnerHeadWrap.style.transform = 'rotate(0deg)';
+          runnerLegL.style.transform = 'rotate(0deg)';
+          runnerLegR.style.transform = 'rotate(0deg)';
+          runnerArm.style.transform = 'rotate(0deg)';
+        }
+      }
+
+      function jumpAction() {
+        if (GameState.screen !== 'playing') return;
+        ensureAudio();
+        if (runnerY <= 1) {
+          runnerVy = JUMP_VEL;
+          jumpsUsed = 1;
+          SFX.jump();
+        } else if (jumpsUsed < 2) {
+          runnerVy = DOUBLE_JUMP_VEL;
+          jumpsUsed = 2;
+          SFX.doubleJump();
+        }
+      }
+
+      // ================= GAME LIFECYCLE =================
+      function resetRunState() {
+        GameState.level = 1;
+        GameState.elapsedActive = 0;
+        GameState.score = 0;
+        GameState.coins = 0;
+        GameState.stars = 0;
+        GameState.bestCombo = 1;
+        GameState.combo = 1;
+        GameState.turbo = 0;
+        GameState.turboActive = false;
+        GameState.turboTimer = 0;
+        GameState.turboCount = 0;
+        GameState.distance = 0;
+
+        runnerY = 0;
+        runnerVy = 0;
+        jumpsUsed = 0;
+        bobPhase = 0;
+        landShakeTimer = 0;
+        spawnTimer = 0.65;
+        itemTimer = 0.9;
+
+        clearEntities();
+        updateHudScore();
+        updateHudLevel();
+        updateTurboLine();
+        comboPopEl.classList.remove('show');
+        renderRunner(0);
+      }
+
+      function showScreen(name) {
+        GameState.screen = name;
+        startScreen.classList.toggle('active', name === 'start');
+        playScreen.classList.toggle('active', name !== 'start');
+        pauseOverlay.classList.toggle('active', name === 'paused');
+        gameoverOverlay.classList.toggle('active', name === 'gameover');
+        successOverlay.classList.toggle('active', name === 'success');
+      }
+
+      function startRun() {
+        if (countdownTimerId) clearInterval(countdownTimerId);
+        if (rafId) cancelAnimationFrame(rafId);
+
+        resetRunState();
+        showScreen('countdown');
+        updateStageWallpaper(1, true);
+
+        const steps = GameState.lang === 'ko' ? ['3', '2', '1', '출발!'] : ['3', '2', '1', 'RUN!'];
+        let idx = 0;
+        countdownOverlay.classList.add('active');
+        countdownNum.textContent = steps[0];
+        SFX.tick();
+
+        countdownTimerId = setInterval(() => {
+          idx += 1;
+          if (idx < steps.length) {
+            countdownNum.textContent = steps[idx];
+            countdownNum.style.animation = 'none';
+            void countdownNum.offsetWidth;
+            countdownNum.style.animation = '';
+            if (idx === steps.length - 1) {
+              SFX.go();
+            } else {
+              SFX.tick();
+            }
+          } else {
+            clearInterval(countdownTimerId);
+            countdownTimerId = null;
+            countdownOverlay.classList.remove('active');
+            GameState.screen = 'playing';
+            lastTime = performance.now();
+            rafId = requestAnimationFrame(gameLoop);
+          }
+        }, 612); // ~2.45s total
+      }
+
+      function renderStatsGrid(elId) {
+        const t = I18N[GameState.lang];
+        const items = [
+          [t.statDist, `${Math.floor(GameState.distance)}m`],
+          [t.statCoins, String(GameState.coins)],
+          [t.statCombo, `×${GameState.bestCombo}`],
+          [t.statTurbo, String(GameState.turboCount)],
+          [t.statLevel, String(GameState.level)],
+          [t.statBest, GameState.best.toLocaleString()]
+        ];
+        $(elId).innerHTML = items.map(([k, v]) => `
+          <div class="stat-box">
+            <div class="stat-k">${k}</div>
+            <div class="stat-v">${v}</div>
+          </div>
+        `).join('');
+      }
+
+      function triggerGameOver() {
+        if (rafId) cancelAnimationFrame(rafId);
+        SFX.crash();
+        landShakeTimer = 0.35;
+
+        const isNewBest = GameState.score > GameState.best;
+        if (isNewBest) {
+          GameState.best = GameState.score;
+          localStorage.setItem(STORAGE.BEST, String(GameState.best));
+        }
+
+        const t = I18N[GameState.lang];
+        const rankIdx = GameState.score >= 1500 ? 3 : GameState.score >= 700 ? 2 : GameState.score >= 250 ? 1 : 0;
+        $('go-rank').textContent = t.ranks[rankIdx];
+        $('go-score').textContent = GameState.score.toLocaleString();
+        $('go-new-best').style.display = isNewBest ? 'inline-block' : 'none';
+
+        const missedPill = $('go-missed-pill');
+        if (GameState.targetLevel !== 'endless') {
+          missedPill.textContent = t.missedTarget(GameState.level, GameState.targetLevel);
+          missedPill.style.display = 'inline-block';
+        } else {
+          missedPill.style.display = 'none';
+        }
+
+        renderStatsGrid('go-stats');
+        showScreen('gameover');
+      }
+
+      function spawnConfetti() {
+        const layer = $('confetti-layer');
+        layer.innerHTML = '';
+        const colors = ['#FFDD46', '#75F94C', '#53B5F9', '#E93323', '#FFC400', '#ffffff'];
+        for (let i = 0; i < 42; i++) {
+          const p = document.createElement('div');
+          p.className = 'confetti-piece';
+          p.style.left = Math.random() * 100 + '%';
+          p.style.background = colors[i % colors.length];
+          p.style.animationDuration = (1.6 + Math.random() * 1.4).toFixed(2) + 's';
+          p.style.animationDelay = (Math.random() * 0.6).toFixed(2) + 's';
+          layer.appendChild(p);
+        }
+        setTimeout(() => { layer.innerHTML = ''; }, 3600);
+      }
+
+      function triggerSuccess() {
+        if (rafId) cancelAnimationFrame(rafId);
+        SFX.fanfare();
+        spawnConfetti();
+
+        const isNewBest = GameState.score > GameState.best;
+        if (isNewBest) {
+          GameState.best = GameState.score;
+          localStorage.setItem(STORAGE.BEST, String(GameState.best));
+        }
+
+        renderStatsGrid('suc-stats');
+        $('suc-new-best').style.display = isNewBest ? 'inline-block' : 'none';
+        showScreen('success');
+
+        // Count-up final score
+        const targetScore = GameState.score;
+        const sucScoreEl = $('suc-score');
+        const start = performance.now();
+        const dur = 700;
+        function tickCount(now) {
+          const p = Math.min(1, (now - start) / dur);
+          sucScoreEl.textContent = Math.floor(targetScore * p).toLocaleString();
+          if (p < 1) requestAnimationFrame(tickCount);
+        }
+        requestAnimationFrame(tickCount);
+      }
+
+      function gameLoop(now) {
+        if (GameState.screen !== 'playing') return;
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        // Active timer & Level (= 1 + floor(elapsedActive / 15))
+        GameState.elapsedActive += dt;
+        const newLevel = 1 + Math.floor(GameState.elapsedActive / 15);
+        if (newLevel !== GameState.level) {
+          GameState.level = newLevel;
+          updateHudLevel();
+          if (GameState.targetLevel !== 'endless' && GameState.level >= GameState.targetLevel) {
+            GameState.level = GameState.targetLevel;
+            updateHudLevel();
+            triggerSuccess();
+            return;
+          }
+          updateStageWallpaper(GameState.level, false);
+        }
+
+        // Turbo timer
+        if (GameState.turboActive) {
+          GameState.turboTimer -= dt;
+          GameState.turbo = Math.max(0, (GameState.turboTimer / 6.0) * 100);
+          if (GameState.turboTimer <= 0) {
+            GameState.turboActive = false;
+            GameState.turbo = 0;
+          }
+          updateTurboLine();
+        }
+
+        const speed = getCurrentSpeed();
+        GameState.distance += (speed * dt) / 28;
+        stripeOffset = (stripeOffset + speed * dt) % 64;
+        groundStripes.style.transform = `translateX(${-stripeOffset}px)`;
+
+        // Runner vertical physics
+        if (runnerY > 0 || runnerVy !== 0) {
+          runnerY += runnerVy * dt;
+          runnerVy -= GRAVITY * dt;
+          if (runnerY <= 0) {
+            runnerY = 0;
+            runnerVy = 0;
+            jumpsUsed = 0;
+            landShakeTimer = 0.16;
+          }
+        }
+        renderRunner(dt);
+        updateComboPop();
+
+        // Spawners
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          spawnObstacle();
+          const minGap = Math.max(0.78, 1.45 - (GameState.level - 1) * 0.1);
+          spawnTimer = minGap + Math.random() * 0.72;
+        }
+        itemTimer -= dt;
+        if (itemTimer <= 0) {
+          spawnCollectible();
+          itemTimer = 0.85 + Math.random() * 0.9;
+        }
+
+        // Runner hitbox (forgiving slightly inside visual bounds)
+        const rx = getRunnerX();
+        const rLeft = rx - RUNNER_W * 0.34;
+        const rRight = rx + RUNNER_W * 0.34;
+        const rBot = runnerY + 3;
+        const rTop = runnerY + RUNNER_H - 6;
+
+        const mult = GameState.turboActive ? 2 : 1;
+        const groundY = getGroundY();
+
+        for (let i = entities.length - 1; i >= 0; i--) {
+          const ent = entities[i];
+          ent.x -= speed * dt;
+          ent.el.style.left = ent.x + 'px';
+
+          const eLeft = ent.x - ent.w * 0.42;
+          const eRight = ent.x + ent.w * 0.42;
+          const eBot = ent.y;
+          const eTop = ent.y + ent.h;
+
+          const overlap = rRight > eLeft && rLeft < eRight && rTop > eBot && rBot < eTop;
+
+          if (ent.type === 'obs') {
+            if (overlap) {
+              triggerGameOver();
+              return;
+            }
+            if (!ent.passed && eRight < rLeft) {
+              ent.passed = true;
+              const pts = 10 * mult;
+              GameState.score += pts;
+              GameState.combo += 1;
+              if (GameState.combo > GameState.bestCombo) GameState.bestCombo = GameState.combo;
+              addTurbo(12);
+              SFX.clear();
+              updateHudScore();
+              showFloatPop(rx, groundY - RUNNER_H - runnerY - 12, `+${pts}`, '#75F94C');
+            }
+          } else if (!ent.collected && overlap) {
+            ent.collected = true;
+            const basePts = ent.type === 'star' ? 100 : 30;
+            const pts = basePts * mult;
+            GameState.score += pts;
+            if (ent.type === 'star') {
+              GameState.stars += 1;
+              addTurbo(28);
+              SFX.star();
+            } else {
+              GameState.coins += 1;
+              addTurbo(15);
+              SFX.coin();
+            }
+            updateHudScore();
+            showFloatPop(ent.x, groundY - ent.y - ent.h - 8, `+${pts}`, '#FFDD46');
+            ent.el.remove();
+            entities.splice(i, 1);
+            continue;
+          }
+
+          if (ent.x < -80) {
+            ent.el.remove();
+            entities.splice(i, 1);
+          }
+        }
+
+        rafId = requestAnimationFrame(gameLoop);
+      }
+
+      // ================= EVENT WIRING =================
+      function bindEvents() {
+        // Language toggle
+        $('btn-lang-ko').onclick = () => { SFX.click(); setLang('ko'); };
+        $('btn-lang-en').onclick = () => { SFX.click(); setLang('en'); };
+
+        // Face change & reset
+        $('btn-change-face').onclick = () => {
+          SFX.click();
+          $('input-face-file').click();
+        };
+        $('input-face-file').onchange = async (e) => {
+          const file = e.target.files && e.target.files[0];
+          e.target.value = '';
+          if (!file) return;
+          try {
+            const dataUrl = await compressFaceImage(file);
+            GameState.faceImage = dataUrl;
+            localStorage.setItem(STORAGE.FACE, dataUrl);
+            applyFaceUI();
+          } catch {
+            // keep existing face quietly
+          }
+        };
+        $('btn-reset-face').onclick = () => {
+          SFX.click();
+          GameState.faceImage = DEFAULT_FACE;
+          localStorage.removeItem(STORAGE.FACE);
+          applyFaceUI();
+        };
+
+        // Target level pills: tap selects, saves, highlights ONLY that pill, and opens wallpaper modal
+        document.querySelectorAll('.target-pill').forEach((btn) => {
+          btn.onclick = () => {
+            SFX.click();
+            const raw = btn.getAttribute('data-target');
+            GameState.targetLevel = raw === 'endless' ? 'endless' : parseInt(raw, 10);
+            localStorage.setItem(STORAGE.TARGET, raw);
+            applyTargetUI();
+            wallpaperModal.classList.add('active');
+          };
+        });
+
+        // Wallpaper modal controls
+        $('btn-open-wallpapers').onclick = () => {
+          SFX.click();
+          wallpaperModal.classList.add('active');
+        };
+        const closeWpModal = () => {
+          SFX.click();
+          wallpaperModal.classList.remove('active');
+        };
+        $('btn-wp-done').onclick = closeWpModal;
+        $('btn-wp-close-x').onclick = closeWpModal;
+        wallpaperModal.onclick = (e) => { if (e.target === wallpaperModal) closeWpModal(); };
+
+        $('btn-wp-add').onclick = () => {
+          SFX.click();
+          $('input-wp-files').click();
+        };
+        $('input-wp-files').onchange = async (e) => {
+          const files = Array.from(e.target.files || []);
+          e.target.value = '';
+          if (files.length === 0) return;
+          for (const f of files) {
+            try {
+              const dataUrl = await compressWallpaperImage(f);
+              GameState.wallpapers.push(dataUrl);
+            } catch {
+              // skip invalid image
+            }
+          }
+          saveWallpapers();
+        };
+        $('btn-wp-remove-all').onclick = () => {
+          SFX.click();
+          GameState.wallpapers = [];
+          saveWallpapers();
+        };
+
+        // Start button (ask-once if 0 wallpapers)
+        $('btn-start-play').onclick = () => {
+          SFX.click();
+          ensureAudio();
+          if (GameState.wallpapers.length > 0) {
+            startRun();
+          } else {
+            promptWpModal.classList.add('active');
+          }
+        };
+        $('btn-prompt-set').onclick = () => {
+          SFX.click();
+          promptWpModal.classList.remove('active');
+          wallpaperModal.classList.add('active');
+        };
+        $('btn-prompt-go').onclick = () => {
+          SFX.click();
+          promptWpModal.classList.remove('active');
+          startRun();
+        };
+        const closePromptWp = () => {
+          SFX.click();
+          promptWpModal.classList.remove('active');
+        };
+        $('btn-prompt-close-x').onclick = closePromptWp;
+        promptWpModal.onclick = (e) => { if (e.target === promptWpModal) closePromptWp(); };
+
+        // Play stage tap / pointerdown for instant jump
+        stageEl.addEventListener('pointerdown', (e) => {
+          if (e.target.closest('button')) return;
+          jumpAction();
+        });
+
+        // Pause & Mute
+        function togglePause() {
+          if (GameState.screen === 'playing') {
+            if (rafId) cancelAnimationFrame(rafId);
+            showScreen('paused');
+          } else if (GameState.screen === 'paused') {
+            showScreen('playing');
+            lastTime = performance.now();
+            rafId = requestAnimationFrame(gameLoop);
+          }
+        }
+        function toggleMute() {
+          GameState.muted = !GameState.muted;
+          localStorage.setItem(STORAGE.MUTED, String(GameState.muted));
+          applyLang();
+          if (!GameState.muted) SFX.click();
+        }
+        $('btn-pause').onclick = () => { SFX.click(); togglePause(); };
+        $('btn-resume').onclick = () => { SFX.click(); togglePause(); };
+        $('btn-mute-toggle').onclick = toggleMute;
+        $('btn-pause-restart').onclick = () => { SFX.click(); startRun(); };
+        const goHome = () => {
+          SFX.click();
+          if (rafId) cancelAnimationFrame(rafId);
+          if (countdownTimerId) clearInterval(countdownTimerId);
+          countdownOverlay.classList.remove('active');
+          showScreen('start');
+          updateStageWallpaper(1, true);
+          applyLang();
+        };
+        $('btn-pause-home').onclick = goHome;
+        $('btn-go-again').onclick = () => { SFX.click(); startRun(); };
+        $('btn-go-home').onclick = goHome;
+        $('btn-suc-again').onclick = () => { SFX.click(); startRun(); };
+        $('btn-suc-home').onclick = goHome;
+
+        // Keyboard controls (Space, P, M)
+        window.addEventListener('keydown', (e) => {
+          if (e.code === 'Space') {
+            if (GameState.screen === 'playing') {
+              e.preventDefault();
+              jumpAction();
+            }
+          } else if (e.key === 'p' || e.key === 'P') {
+            if (GameState.screen === 'playing' || GameState.screen === 'paused') {
+              togglePause();
+            }
+          } else if (e.key === 'm' || e.key === 'M') {
+            toggleMute();
+          }
+        });
+      }
+
+      // ================= BOOT =================
+      initStars();
+      loadSavedState();
+      applyFaceUI();
+      applyTargetUI();
+      applyLang();
+      bindEvents();
+    })();
+  </script>
+</body>
+</html>
