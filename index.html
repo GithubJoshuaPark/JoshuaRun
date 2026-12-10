@@ -739,6 +739,20 @@
       0% { opacity: 1; transform: translate(-50%, 0) scale(0.9); }
       100% { opacity: 0; transform: translate(-50%, -32px) scale(1.1); }
     }
+    .spark-dot {
+      position: absolute;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      border: 1.5px solid #000;
+      pointer-events: none;
+      z-index: 26;
+      animation: sparkBurst 380ms ease-out forwards;
+    }
+    @keyframes sparkBurst {
+      0% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+      100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.3); }
+    }
 
     /* Entities Layer */
     .entities-layer {
@@ -1676,12 +1690,15 @@
         osc.start(now);
         osc.stop(now + duration + 0.02);
       }
+      let coinStreak = 0;
+      let lastCollectTime = 0;
+      const STREAK_PITCHES = [1, 1.122, 1.26, 1.335, 1.498, 1.682, 1.888, 2.0];
       const SFX = {
         click: () => playTone(520, 660, 0.045, 'triangle', 0.08),
         jump: () => playTone(280, 560, 0.11, 'square', 0.09),
         doubleJump: () => playTone(440, 880, 0.13, 'square', 0.1),
-        coin: () => { playTone(880, 1175, 0.07, 'sine', 0.12); playTone(1175, 1396, 0.08, 'sine', 0.11, 0.05); },
-        star: () => { playTone(1046, 1568, 0.09, 'triangle', 0.14); playTone(1568, 2093, 0.12, 'triangle', 0.14, 0.06); },
+        coin: (pitch = 1) => { playTone(880 * pitch, 1175 * pitch, 0.07, 'sine', 0.12); playTone(1175 * pitch, 1396 * pitch, 0.08, 'sine', 0.11, 0.045); },
+        star: (pitch = 1) => { playTone(1046 * pitch, 1568 * pitch, 0.09, 'triangle', 0.15); playTone(1568 * pitch, 2093 * pitch, 0.12, 'triangle', 0.14, 0.055); },
         clear: () => playTone(523, 659, 0.07, 'sine', 0.07),
         crash: () => { playTone(160, 48, 0.28, 'sawtooth', 0.18); playTone(110, 40, 0.32, 'triangle', 0.16, 0.04); },
         tick: () => playTone(660, 660, 0.06, 'sine', 0.1),
@@ -2113,30 +2130,68 @@
         });
       }
 
-      function spawnCollectible() {
-        const isStar = Math.random() < 0.24;
+      function spawnSparkBurst(x, y, color) {
+        const dirs = [[-18, -18], [18, -18], [-20, 12], [20, 12]];
+        dirs.forEach(([dx, dy]) => {
+          const d = document.createElement('div');
+          d.className = 'spark-dot';
+          d.style.left = x + 'px';
+          d.style.top = y + 'px';
+          d.style.background = color;
+          d.style.setProperty('--dx', dx + 'px');
+          d.style.setProperty('--dy', dy + 'px');
+          entitiesLayer.appendChild(d);
+          setTimeout(() => d.remove(), 390);
+        });
+      }
+
+      function addTokenEntity(x, heightAboveGround, isStar) {
         const el = document.createElement('div');
         el.className = isStar ? 'item-star' : 'item-coin';
         el.textContent = isStar ? '⭐' : 'C';
         const w = isStar ? 28 : 24;
         const h = isStar ? 28 : 24;
-        const startX = stageEl.clientWidth + 55;
-        const heightAboveGround = isStar ? (85 + Math.random() * 55) : (26 + Math.random() * 88);
         const groundY = getGroundY();
 
-        el.style.left = startX + 'px';
+        el.style.left = x + 'px';
         el.style.top = (groundY - heightAboveGround - h) + 'px';
         entitiesLayer.appendChild(el);
 
         entities.push({
           type: isStar ? 'star' : 'coin',
-          x: startX,
+          x,
           y: heightAboveGround,
           w,
           h,
           el,
           collected: false
         });
+      }
+
+      function spawnCollectible() {
+        const startX = stageEl.clientWidth + 45;
+        const pattern = Math.floor(Math.random() * 4);
+
+        if (pattern === 0) {
+          // Jump arc: 5 tokens (coins + center star)
+          const heights = [24, 68, 98, 68, 24];
+          heights.forEach((h, i) => addTokenEntity(startX + i * 36, h, i === 2));
+        } else if (pattern === 1) {
+          // Ground dash line: 5 tokens
+          for (let i = 0; i < 5; i++) {
+            addTokenEntity(startX + i * 34, 14, i === 4 && Math.random() < 0.65);
+          }
+        } else if (pattern === 2) {
+          // Sky / double-jump line: 4 tokens
+          const baseH = 92 + Math.random() * 26;
+          for (let i = 0; i < 4; i++) {
+            addTokenEntity(startX + i * 36, baseH, i === 3 || i === 1);
+          }
+        } else {
+          // Rising stair: 4 tokens ending in star
+          const heights = [20, 52, 86, 120];
+          heights.forEach((h, i) => addTokenEntity(startX + i * 36, h, i === 3));
+        }
       }
 
       function clearEntities() {
@@ -2213,7 +2268,9 @@
         bobPhase = 0;
         landShakeTimer = 0;
         spawnTimer = 0.65;
-        itemTimer = 0.9;
+        itemTimer = 0.25;
+        coinStreak = 0;
+        lastCollectTime = 0;
 
         clearEntities();
         updateHudScore();
@@ -2420,7 +2477,7 @@
         itemTimer -= dt;
         if (itemTimer <= 0) {
           spawnCollectible();
-          itemTimer = 0.85 + Math.random() * 0.9;
+          itemTimer = 0.52 + Math.random() * 0.38;
         }
 
         // Runner hitbox (forgiving slightly inside visual bounds)
@@ -2438,10 +2495,11 @@
           ent.x -= speed * dt;
           ent.el.style.left = ent.x + 'px';
 
-          const eLeft = ent.x - ent.w * 0.42;
-          const eRight = ent.x + ent.w * 0.42;
-          const eBot = ent.y;
-          const eTop = ent.y + ent.h;
+          const pad = ent.type === 'obs' ? 0 : 10;
+          const eLeft = ent.x - ent.w * (ent.type === 'obs' ? 0.42 : 0.72);
+          const eRight = ent.x + ent.w * (ent.type === 'obs' ? 0.42 : 0.72);
+          const eBot = ent.y - pad;
+          const eTop = ent.y + ent.h + pad;
 
           const overlap = rRight > eLeft && rLeft < eRight && rTop > eBot && rBot < eTop;
 
@@ -2463,20 +2521,31 @@
             }
           } else if (!ent.collected && overlap) {
             ent.collected = true;
+            const nowMs = performance.now();
+            if (nowMs - lastCollectTime < 850) {
+              coinStreak = Math.min(STREAK_PITCHES.length - 1, coinStreak + 1);
+            } else {
+              coinStreak = 0;
+            }
+            lastCollectTime = nowMs;
+            const pitch = STREAK_PITCHES[coinStreak];
+
             const basePts = ent.type === 'star' ? 100 : 30;
             const pts = basePts * mult;
             GameState.score += pts;
             if (ent.type === 'star') {
               GameState.stars += 1;
-              addTurbo(28);
-              SFX.star();
+              addTurbo(24);
+              SFX.star(pitch);
+              spawnSparkBurst(ent.x, groundY - ent.y - ent.h * 0.5, '#75F94C');
             } else {
               GameState.coins += 1;
-              addTurbo(15);
-              SFX.coin();
+              addTurbo(12);
+              SFX.coin(pitch);
+              spawnSparkBurst(ent.x, groundY - ent.y - ent.h * 0.5, '#FFDD46');
             }
             updateHudScore();
-            showFloatPop(ent.x, groundY - ent.y - ent.h - 8, `+${pts}`, '#FFDD46');
+            showFloatPop(ent.x, groundY - ent.y - ent.h - 8, `+${pts}`, ent.type === 'star' ? '#75F94C' : '#FFDD46');
             ent.el.remove();
             entities.splice(i, 1);
             continue;
