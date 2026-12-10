@@ -87,29 +87,29 @@ stateDiagram-v2
 ```mermaid
 sequenceDiagram
     participant RAF as requestAnimationFrame
-    participant Loop as gameLoop(dt)
+    participant Tick as gameLoop(dt)
     participant Level as Level & Wallpaper
     participant World as Runner & Entities
     participant SFX as Web Audio Synth
 
-    RAF->>Loop: Frame callback (dt <= 0.05s)
-    Loop->>Level: elapsedActive += dt
+    RAF->>Tick: Frame callback (dt <= 0.05s)
+    Tick->>Level: elapsedActive += dt
     alt newLevel > currentLevel (every 15s)
         Level->>Level: Check Target Level reached
         Level-->>World: Crossfade next wallpaper (700ms)
     end
-    Loop->>World: Update runner Y/Vy, head-shake, scroll speed
-    Loop->>World: Spawn obstacles & rich token waves
-    Loop->>World: Check AABB overlap
+    Tick->>World: Update runner Y/Vy, head-shake, scroll speed
+    Tick->>World: Spawn obstacles & rich token waves
+    Tick->>World: Check AABB overlap
     alt Obstacle hit
         World->>SFX: SFX.crash()
-        World-->>Loop: triggerGameOver()
+        World-->>Tick: triggerGameOver()
     else Obstacle cleared
         World->>SFX: SFX.clear()
-        World->>Loop: +10 (×2 Turbo), Combo++, Turbo gauge +12
+        World->>Tick: +10 (×2 Turbo), Combo++, Turbo gauge +12
     else Token collected (Coin / Star)
         World->>SFX: Streak-pitched SFX.coin / SFX.star
-        World->>Loop: +30 / +100 (×2 Turbo), Spark burst, Turbo gauge++
+        World->>Tick: +30 / +100 (×2 Turbo), Spark burst, Turbo gauge++
     end
 ```
 
