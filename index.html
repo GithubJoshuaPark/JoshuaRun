@@ -2430,28 +2430,47 @@
       }
 
       function spawnCollectible() {
-        const startX = stageEl.clientWidth + 45;
-        const pattern = Math.floor(Math.random() * 4);
+        const startX = stageEl.clientWidth + 40;
+        const pattern = Math.floor(Math.random() * 7);
 
         if (pattern === 0) {
-          // Jump arc: 5 tokens (coins + center star)
-          const heights = [24, 68, 98, 68, 24];
-          heights.forEach((h, i) => addTokenEntity(startX + i * 36, h, i === 2));
+          // Jump arc: 7 tokens (coins + center & peak stars)
+          const heights = [20, 56, 90, 110, 90, 56, 20];
+          heights.forEach((h, i) => addTokenEntity(startX + i * 30, h, i === 3 || i === 1 || i === 5));
         } else if (pattern === 1) {
-          // Ground dash line: 5 tokens
-          for (let i = 0; i < 5; i++) {
-            addTokenEntity(startX + i * 34, 14, i === 4 && Math.random() < 0.65);
+          // Ground dash line: 8 tokens
+          for (let i = 0; i < 8; i++) {
+            addTokenEntity(startX + i * 28, 14, i === 3 || i === 7);
           }
         } else if (pattern === 2) {
-          // Sky / double-jump line: 4 tokens
-          const baseH = 92 + Math.random() * 26;
-          for (let i = 0; i < 4; i++) {
-            addTokenEntity(startX + i * 36, baseH, i === 3 || i === 1);
+          // Sky / double-jump line: 7 tokens
+          const baseH = 92 + Math.random() * 24;
+          for (let i = 0; i < 7; i++) {
+            addTokenEntity(startX + i * 30, baseH, i % 2 === 1);
+          }
+        } else if (pattern === 3) {
+          // Rising & falling stair: 7 tokens
+          const heights = [18, 44, 72, 102, 126, 92, 54];
+          heights.forEach((h, i) => addTokenEntity(startX + i * 30, h, i === 4 || i === 6));
+        } else if (pattern === 4) {
+          // Double Rainbow Arc (ground + high arc simultaneously: 11 tokens)
+          for (let i = 0; i < 6; i++) {
+            addTokenEntity(startX + i * 30, 14, i === 5);
+          }
+          const arcH = [64, 96, 118, 96, 64];
+          arcH.forEach((h, i) => addTokenEntity(startX + 16 + i * 30, h, i === 2));
+        } else if (pattern === 5) {
+          // Sine Wave Ribbon: 9 tokens
+          for (let i = 0; i < 9; i++) {
+            const h = 58 + Math.sin(i * 0.85) * 44;
+            addTokenEntity(startX + i * 28, Math.round(h), i === 2 || i === 6);
           }
         } else {
-          // Rising stair: 4 tokens ending in star
-          const heights = [20, 52, 86, 120];
-          heights.forEach((h, i) => addTokenEntity(startX + i * 36, h, i === 3));
+          // Star Shower / Jackpot 2-tier: 10 tokens
+          for (let i = 0; i < 5; i++) {
+            addTokenEntity(startX + i * 30, 22 + i * 14, i === 4);
+            addTokenEntity(startX + i * 30 + 14, 98 - i * 10, i === 0 || i === 2);
+          }
         }
       }
 
@@ -2785,10 +2804,10 @@
           const minGap = Math.max(0.78, 1.45 - (GameState.level - 1) * 0.1);
           spawnTimer = minGap + Math.random() * 0.72;
         }
-        itemTimer -= dt;
+        itemTimer -= dt * (GameState.turboActive ? 1.35 : 1);
         if (itemTimer <= 0) {
           spawnCollectible();
-          itemTimer = 0.52 + Math.random() * 0.38;
+          itemTimer = 0.28 + Math.random() * 0.22;
         }
 
         // Runner hitbox (forgiving slightly inside visual bounds)
