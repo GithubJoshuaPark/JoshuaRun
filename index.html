@@ -962,6 +962,7 @@
     /* Collectibles */
     .item-coin {
       position: absolute;
+      z-index: 6;
       width: 24px;
       height: 24px;
       border-radius: 50%;
@@ -978,6 +979,7 @@
     }
     .item-star {
       position: absolute;
+      z-index: 7;
       width: 28px;
       height: 28px;
       transform: translateX(-50%);
@@ -2368,9 +2370,21 @@
         const startX = stageEl.clientWidth + 60;
         const groundY = getGroundY();
 
+        el.style.zIndex = '18';
         el.style.left = startX + 'px';
         el.style.top = (groundY - h) + 'px';
         entitiesLayer.appendChild(el);
+
+        // Keep existing collectibles clear of this obstacle so it is never hidden
+        for (const ent of entities) {
+          if (ent.type === 'obs' || ent.collected) continue;
+          if (ent.x >= startX - w * 0.5 - 40 && ent.x <= startX + w * 0.5 + 40) {
+            if (ent.y < h + 30) {
+              ent.y = h + 38;
+              ent.el.style.top = (groundY - ent.y - ent.h) + 'px';
+            }
+          }
+        }
 
         entities.push({
           type: 'obs',
@@ -2407,21 +2421,32 @@
       }
 
       function addTokenEntity(x, heightAboveGround, isStar) {
+        const groundY = getGroundY();
+        let safeY = heightAboveGround;
+        for (const ent of entities) {
+          if (ent.type !== 'obs') continue;
+          if (x >= ent.x - ent.w * 0.5 - 42 && x <= ent.x + ent.w * 0.5 + 42) {
+            if (safeY < ent.h + 30) {
+              safeY = Math.max(safeY, ent.h + 38);
+            }
+          }
+        }
+        if (safeY > 170) return;
+
         const el = document.createElement('div');
         el.className = isStar ? 'item-star' : 'item-coin';
         el.textContent = isStar ? '⭐' : 'C';
         const w = isStar ? 28 : 24;
         const h = isStar ? 28 : 24;
-        const groundY = getGroundY();
 
         el.style.left = x + 'px';
-        el.style.top = (groundY - heightAboveGround - h) + 'px';
+        el.style.top = (groundY - safeY - h) + 'px';
         entitiesLayer.appendChild(el);
 
         entities.push({
           type: isStar ? 'star' : 'coin',
           x,
-          y: heightAboveGround,
+          y: safeY,
           w,
           h,
           el,
