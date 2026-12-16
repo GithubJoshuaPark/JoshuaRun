@@ -4,6 +4,12 @@
 
 ---
 
+## 0. 전역규칙 최우선 항목 (절대 준수)
+
+1. **GitHub 원격 저장소 소유자 전용 메뉴 절대 접근 금지**: GitHub 원격 저장소의 `Settings`, `Environments`, `Secrets`, `Pages` 설정, `Collaborators`, `Branches` 보호 규칙 등 **소유자(Owner) 사용 메뉴는 절대 접근하지 않는다.** 배포·업로드는 `main` 브랜치 파일 업로드(`/upload/main`)와 공개 URL·raw 파일 확인만 수행하며, 저장소 설정 변경이 필요할 때는 직접 접근하지 않고 사용자에게 요청한다.
+
+---
+
 ## 1. 프로젝트 개요 & 현재 상태
 
 - **프로젝트명**: 《Joshua Run》 (`[PKL:PRJ:joshua-run]`)
