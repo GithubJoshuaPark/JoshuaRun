@@ -2068,6 +2068,305 @@
       }
     }
 
+    /* ================= 3.0 ZOMBIES · NEW ITEMS · RESUME (static DOM — zero createElement during play) ================= */
+    /* Front zombie (walker) obstacle — can be stomped (+350) or smashed */
+    .obs-walker {
+      width: 30px;
+      height: 36px;
+    }
+    .obs-walker .wk-head {
+      position: absolute;
+      left: 1px;
+      top: 0;
+      width: 16px;
+      height: 15px;
+      background: #8be36b;
+      border: 2.5px solid #000;
+      border-radius: 50% 50% 44% 44%;
+      box-shadow: 1.5px 1.5px 0 #000;
+    }
+    .obs-walker .wk-eye {
+      position: absolute;
+      left: 3px;
+      top: 5px;
+      width: 4px;
+      height: 4px;
+      background: #e93323;
+      border-radius: 50%;
+      box-shadow: 0 0 4px #e93323;
+    }
+    .obs-walker .wk-mouth {
+      position: absolute;
+      left: 3px;
+      top: 10px;
+      width: 7px;
+      height: 2.5px;
+      background: #3a1d4f;
+      border-radius: 1px;
+    }
+    .obs-walker .wk-body {
+      position: absolute;
+      left: 5px;
+      bottom: 0;
+      width: 18px;
+      height: 22px;
+      background: #7a4bc9;
+      border: 2.5px solid #000;
+      border-radius: 6px 6px 4px 4px;
+    }
+    .obs-walker .wk-arm {
+      position: absolute;
+      top: 18px;
+      left: -7px;
+      width: 14px;
+      height: 5px;
+      background: #8be36b;
+      border: 2px solid #000;
+      border-radius: 4px;
+      transform-origin: right center;
+      animation: wkReach 0.32s ease-in-out infinite alternate;
+    }
+    .obs-walker .wk-arm.r {
+      top: 24px;
+      animation-delay: 0.12s;
+    }
+    @keyframes wkReach {
+      from { transform: rotate(-12deg); }
+      to { transform: rotate(14deg); }
+    }
+
+    /* Chasing zombie pack (4 fixed sprites in #entities-layer, boot-created) */
+    .zombie-chaser {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 40px;
+      height: 42px;
+      z-index: 17;
+      pointer-events: none;
+      will-change: transform;
+      filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, 0.55));
+    }
+    .zombie-chaser .zc-head {
+      position: absolute;
+      left: 3px;
+      top: 0;
+      width: 22px;
+      height: 20px;
+      background: #8be36b;
+      border: 2.5px solid #000;
+      border-radius: 50% 50% 42% 42%;
+    }
+    .zombie-chaser .zc-hair {
+      position: absolute;
+      left: 5px;
+      top: -2px;
+      width: 18px;
+      height: 8px;
+      background: #3a2a6b;
+      border: 2px solid #000;
+      border-radius: 8px 8px 0 0;
+    }
+    .zombie-chaser .zc-eye {
+      position: absolute;
+      left: 16px;
+      top: 7px;
+      width: 4.5px;
+      height: 4.5px;
+      background: #ff3b30;
+      border-radius: 50%;
+      box-shadow: 0 0 5px #ff3b30;
+    }
+    .zombie-chaser .zc-mouth {
+      position: absolute;
+      left: 14px;
+      top: 13px;
+      width: 8px;
+      height: 3px;
+      background: #3a1d4f;
+      border-radius: 1px;
+    }
+    .zombie-chaser .zc-body {
+      position: absolute;
+      left: 7px;
+      top: 19px;
+      width: 20px;
+      height: 19px;
+      background: #7a4bc9;
+      border: 2.5px solid #000;
+      border-radius: 7px 7px 4px 4px;
+    }
+    .zombie-chaser .zc-arm {
+      position: absolute;
+      top: 23px;
+      left: 23px;
+      width: 16px;
+      height: 5px;
+      background: #8be36b;
+      border: 2px solid #000;
+      border-radius: 4px;
+      transform-origin: left center;
+      z-index: 2;
+      animation: zcReach 0.36s ease-in-out infinite alternate;
+    }
+    .zombie-chaser .zc-arm.b {
+      top: 29px;
+      animation-delay: 0.16s;
+    }
+    @keyframes zcReach {
+      from { transform: rotate(-16deg); }
+      to { transform: rotate(18deg); }
+    }
+    .zombie-chaser .zc-leg {
+      position: absolute;
+      bottom: 0;
+      width: 6px;
+      height: 8px;
+      background: #4b6bd6;
+      border: 2px solid #000;
+      border-radius: 0 0 3px 3px;
+    }
+    .zombie-chaser .zc-leg.l { left: 10px; }
+    .zombie-chaser .zc-leg.r { left: 20px; }
+    .zombie-chaser.frozen {
+      filter: drop-shadow(0 0 6px #7fe3ff) saturate(0.75) brightness(1.32) contrast(1.05);
+    }
+    .zombie-chaser.frozen::after {
+      content: "";
+      position: absolute;
+      inset: -3px -2px -2px -2px;
+      border-radius: 10px;
+      background: linear-gradient(180deg, rgba(160, 232, 255, 0.42) 0%, rgba(83, 181, 249, 0.3) 100%);
+      border: 2px solid rgba(210, 246, 255, 0.85);
+      box-shadow: 0 0 10px rgba(127, 227, 255, 0.8);
+    }
+    .zombie-chaser.frozen .zc-arm,
+    .zombie-chaser.frozen .zc-leg {
+      animation-play-state: paused;
+    }
+
+    /* Red left-edge danger pulse + compact warning pill (zombieDistance <= 30) */
+    #zombie-danger-vignette {
+      position: absolute;
+      inset: 0;
+      z-index: 27;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 200ms ease;
+      background: radial-gradient(ellipse 58% 85% at 0% 55%, rgba(233, 51, 35, 0.55) 0%, rgba(233, 51, 35, 0.26) 38%, rgba(233, 51, 35, 0) 72%);
+    }
+    #zombie-danger-vignette.active {
+      opacity: 1;
+      animation: zombieDangerPulse 0.62s ease-in-out infinite alternate;
+    }
+    @keyframes zombieDangerPulse {
+      from { opacity: 0.45; }
+      to { opacity: 1; }
+    }
+    #zombie-warning {
+      position: absolute;
+      left: max(8px, env(safe-area-inset-left));
+      top: 40%;
+      z-index: 34;
+      pointer-events: none;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 2.5px solid #000;
+      background: #e93323;
+      color: #fff;
+      font-family: var(--font-title);
+      font-size: 12px;
+      letter-spacing: 0.5px;
+      line-height: 1.1;
+      white-space: nowrap;
+      box-shadow: 2px 2px 0 #000, 0 0 12px rgba(233, 51, 35, 0.8);
+      opacity: 0;
+      transform: translateY(-50%) scale(0.8);
+      transition: opacity 160ms ease, transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    #zombie-warning.active {
+      opacity: 1;
+      transform: translateY(-50%) scale(1);
+      animation: zombieWarnShake 0.45s ease-in-out infinite alternate;
+    }
+    @keyframes zombieWarnShake {
+      from { transform: translateY(-50%) translateX(-1.5px) scale(1); }
+      to { transform: translateY(-50%) translateX(1.5px) scale(1.05); }
+    }
+
+    /* New powerup skins: Boost · Freeze · Bomb · Heart */
+    .item-powerup.pu-boost {
+      background: radial-gradient(circle at 32% 28%, #fff9c4 0%, #ffc400 62%, #ff8a1f 100%);
+      animation: powerupBounce 0.7s 0.1s ease-in-out infinite alternate;
+    }
+    .item-powerup.pu-freeze {
+      background: radial-gradient(circle at 32% 28%, #f0fbff 0%, #7fe3ff 68%, #53b5f9 100%);
+      animation: powerupBounce 0.7s 0.15s ease-in-out infinite alternate;
+    }
+    .item-powerup.pu-bomb {
+      background: radial-gradient(circle at 32% 28%, #ffe1c4 0%, #ff9f43 62%, #e93323 100%);
+      animation: powerupBounce 0.7s 0.25s ease-in-out infinite alternate;
+    }
+    .item-powerup.pu-heart {
+      background: radial-gradient(circle at 32% 28%, #fff0f5 0%, #ff8fb3 65%, #ff5470 100%);
+      animation: powerupBounce 0.7s 0.3s ease-in-out infinite alternate;
+    }
+
+    /* Boost dash aura (blue) */
+    .runner.boosted .runner-aura {
+      opacity: 1;
+      background: radial-gradient(circle, rgba(83, 181, 249, 0.9) 0%, rgba(45, 240, 200, 0.45) 45%, rgba(83, 181, 249, 0) 72%);
+      animation: runnerAuraPulse 0.34s ease-in-out infinite alternate;
+    }
+
+    /* Start screen: prominent resume button */
+    .resume-btn {
+      width: 100%;
+      background: linear-gradient(135deg, #ffdd46 0%, #ffb03a 55%, #ff8a5c 100%);
+      color: #000;
+      font-family: var(--font-body);
+      font-weight: 900;
+      font-size: 15px;
+      letter-spacing: -0.2px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      border: 3px solid #000;
+      box-shadow: 4px 4px 0 #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      animation: resumePulse 1.1s ease-in-out infinite alternate;
+    }
+    @keyframes resumePulse {
+      from { filter: brightness(1); }
+      to { filter: brightness(1.12); }
+    }
+
+    /* Game over: revive button */
+    .btn-action.revive {
+      background: linear-gradient(135deg, #ff8fb3 0%, #ff5470 55%, #e93323 100%);
+      color: #fff;
+      text-shadow: 1.5px 1.5px 0 #000;
+      animation: reviveGlow 0.8s ease-in-out infinite alternate;
+    }
+    @keyframes reviveGlow {
+      from { box-shadow: 3.5px 3.5px 0 #000, 0 0 6px rgba(255, 84, 112, 0.6); }
+      to { box-shadow: 3.5px 3.5px 0 #000, 0 0 18px rgba(255, 84, 112, 0.95); }
+    }
+    .btn-action.revive:disabled,
+    .btn-action.revive.used {
+      background: #6b7396;
+      color: rgba(255, 255, 255, 0.75);
+      animation: none;
+      text-shadow: none;
+      opacity: 0.85;
+      cursor: default;
+    }
+
     /* ================= LANDSCAPE / SHORT-HEIGHT ADAPTIVE UI ================= */
     @media (max-height: 500px) and (orientation: landscape), (max-height: 460px) {
       /* Main Setup Screen: 2-column compact adaptive grid */
@@ -2190,10 +2489,26 @@
         border-radius: 12px;
       }
 
-      /* Game Over Overlay (Crash) */
+      /* Game Over Overlay (Crash): 2-column grid so revive + 4 buttons fit 844×390 */
       #gameover-overlay .overlay-card {
-        max-width: 540px;
+        max-width: 600px;
+        display: grid;
+        grid-template-columns: 185px 1fr;
+        gap: 4px 12px;
+        align-items: center;
+        padding: 10px 14px;
       }
+      #gameover-overlay .overlay-title { grid-column: 1; grid-row: 1; font-size: 20px; }
+      #gameover-overlay .rank-line { grid-column: 1; grid-row: 2; font-size: 11px; }
+      #gameover-overlay .final-score { grid-column: 1; grid-row: 3; font-size: 34px; }
+      #gameover-overlay #go-new-best { grid-column: 1; grid-row: 4; justify-self: center; font-size: 9.5px; padding: 2px 7px; }
+      #gameover-overlay #go-missed-pill { grid-column: 1; grid-row: 5; justify-self: center; font-size: 10px; padding: 2px 7px; }
+      #gameover-overlay .stats-grid { grid-column: 2; grid-row: 1 / span 2; gap: 5px; margin-top: 0; }
+      #gameover-overlay .stat-box { padding: 3px 4px; }
+      #gameover-overlay .stat-k { font-size: 9px; }
+      #gameover-overlay .stat-v { font-size: 12px; margin-top: 1px; }
+      #gameover-overlay .btn-stack { grid-column: 2; grid-row: 3 / span 3; gap: 4px; }
+      #gameover-overlay .btn-stack .btn-action { padding: 6px 8px; font-size: 12px; border-radius: 10px; }
 
       /* Fast Fall pad shrinks in short landscape */
       .fastfall-wrap {
@@ -2274,6 +2589,11 @@
       .challenge-bar { width: min(320px, 62vw); }
       #gameover-overlay .btn-stack { gap: 5px; }
       #gameover-overlay .btn-stack .btn-action { padding: 8px 8px; }
+      /* 3.0 zombie warning + resume row in short landscape */
+      #zombie-warning { top: 44%; font-size: 10.5px; padding: 3px 7px; }
+      #start-screen .start-footer { flex-direction: row; gap: 8px; }
+      #start-screen .start-footer .play-btn { flex: 1 1 0; min-width: 0; }
+      #start-screen .resume-btn { flex: 1 1 0; min-width: 0; padding: 7px 8px; font-size: 12.5px; border-radius: 12px; box-shadow: 3px 3px 0 #000; }
     }
   </style>
 </head>
@@ -2367,6 +2687,9 @@
       </div>
 
       <div class="start-footer">
+        <button type="button" class="resume-btn btn-press" id="btn-jr-resume" style="display:none;">
+          <span id="btn-jr-resume-text">▶ 이어서 하기</span>
+        </button>
         <button type="button" class="play-btn btn-press" id="btn-start-play">▶ <span data-i18n="play">시작</span></button>
       </div>
     </section>
@@ -2382,6 +2705,9 @@
       <!-- Step 3: Gold Rush glow + banner -->
       <div id="gold-rush-glow" aria-hidden="true"></div>
       <div id="gold-rush-banner" aria-hidden="true">🔥 GOLD RUSH!</div>
+      <!-- 3.0: Left-edge zombie danger pulse + compact warning pill -->
+      <div id="zombie-danger-vignette" aria-hidden="true"></div>
+      <div id="zombie-warning" aria-hidden="true">⚠️ ZOMBIE!</div>
       <!-- 4px Top Edge Turbo Progress Line -->
       <div class="turbo-edge-wrap" id="turbo-edge-wrap">
         <div class="turbo-edge-fill" id="turbo-edge-fill"></div>
@@ -2477,7 +2803,7 @@
     <!-- ================= GAME OVER OVERLAY ================= -->
     <div class="overlay" id="gameover-overlay">
       <div class="overlay-card">
-        <h2 class="overlay-title red" data-i18n="wipeout">부딪혔어요!</h2>
+        <h2 class="overlay-title red" id="go-title" data-i18n="wipeout">부딪혔어요!</h2>
         <div class="rank-line" id="go-rank">★ 너무 대단해 ★</div>
         <div class="final-score" id="go-score">0</div>
         <div class="pill-badge best" id="go-new-best" style="display:none;" data-i18n="newBest">★ 새 최고 기록! ★</div>
@@ -2486,6 +2812,9 @@
         <div class="stats-grid" id="go-stats"></div>
 
         <div class="btn-stack">
+          <div class="btn-row">
+            <button type="button" class="btn-action revive btn-press" id="btn-go-revive">💖 이어하기 (부활)</button>
+          </div>
           <div class="btn-row">
             <button type="button" class="btn-action btn-press" id="btn-go-again">↻ <span data-i18n="runAgain">다시 하기</span></button>
             <button type="button" class="btn-action sky btn-press" id="btn-go-challenge">⚔️ <span data-i18n="challengeCopy">도전장 링크</span></button>
@@ -2581,7 +2910,8 @@
         FACE: 'jr_face_v1',
         RUNNER_NAME: 'jr_runner_name_v1',
         WALLPAPERS: 'jr_wallpapers_v1',
-        MUTED: 'jr_muted_v1'
+        MUTED: 'jr_muted_v1',
+        RESUME: 'jr_resume_v1'
       };
       const DEFAULT_FACE = './assets/joshua-face.webp';
 
@@ -2629,6 +2959,18 @@
           magnetPop: '🧲 자석 6초!',
           shieldPop: '🛡️ 쉴드 장착!',
           shieldBreakPop: '🛡️ 쉴드 방어!',
+          boostPop: '⚡ BOOST!',
+          freezePop: '❄️ FREEZE!',
+          bombPop: '💣 BOOM! +400',
+          heartPop: '💖 +1 하트!',
+          heartFullPop: '💖 +250',
+          zombieWarnText: '⚠️ ZOMBIE!',
+          zombieCaught: '좀비에게 잡혔어요!',
+          reviveBtn: '💖 이어하기 (부활)',
+          reviveUsed: '💖 이어하기 완료',
+          revivePop: '💖 부활!',
+          resumeBtn: (lv, score) => `▶ 이어서 하기 (레벨 ${lv} · ${score.toLocaleString()}점)`,
+          resumeRestored: '▶ 이어서 달려요!',
           tapToJump: '탭해서 점프하세요',
           pauseTitle: '일시정지',
           resume: '계속하기',
@@ -2707,6 +3049,18 @@
           magnetPop: '🧲 MAGNET 6s!',
           shieldPop: '🛡️ SHIELD ON!',
           shieldBreakPop: '🛡️ SHIELD BLOCK!',
+          boostPop: '⚡ BOOST!',
+          freezePop: '❄️ FREEZE!',
+          bombPop: '💣 BOOM! +400',
+          heartPop: '💖 +1 HEART!',
+          heartFullPop: '💖 +250',
+          zombieWarnText: '⚠️ ZOMBIE!',
+          zombieCaught: 'Caught by zombies!',
+          reviveBtn: '💖 Revive',
+          reviveUsed: '💖 Revive used',
+          revivePop: '💖 REVIVED!',
+          resumeBtn: (lv, score) => `▶ RESUME (LV ${lv} · ${score.toLocaleString()})`,
+          resumeRestored: '▶ Back in the run!',
           tapToJump: 'Tap to jump',
           pauseTitle: 'PAUSE',
           resume: 'RESUME',
@@ -2771,6 +3125,9 @@
         challengeBroken: false,
         shieldActive: false,
         magnetTimer: 0,
+        zombieDistance: 100,
+        reviveUsed: false,
+        gameOverReason: 'crash', // 'crash' | 'zombie'
         lastRun: null,
         turbo: 0,
         turboActive: false,
@@ -2863,6 +3220,37 @@
         shield: () => { playTone(659.25, 987.77, 0.1, 'triangle', 0.13); playTone(987.77, 1318.5, 0.15, 'sine', 0.13, 0.07); },
         shieldBreak: () => { playTone(987.77, 329.63, 0.16, 'triangle', 0.15); },
         fastFall: () => { playTone(760, 240, 0.1, 'sine', 0.09); },
+        // 3.0 — Zombie chase & new powerup SFX (zero external files)
+        zombieWarn: () => {
+          // Low menacing growl pulse
+          playTone(62, 46, 0.42, 'sawtooth', 0.15);
+          playTone(48, 38, 0.5, 'triangle', 0.13, 0.16);
+          playTone(96, 70, 0.2, 'square', 0.05, 0.3);
+        },
+        freeze: () => {
+          // Icy crystal chime
+          playTone(2093, 2637, 0.12, 'sine', 0.13);
+          playTone(2637, 3136, 0.14, 'sine', 0.11, 0.06);
+          playTone(1568, 2093, 0.18, 'triangle', 0.09, 0.12);
+          playTone(3136, 2093, 0.24, 'sine', 0.07, 0.18);
+        },
+        bomb: () => {
+          // Punchy low boom
+          playTone(130, 32, 0.4, 'sawtooth', 0.24);
+          playTone(84, 24, 0.5, 'square', 0.18, 0.02);
+          playTone(1100, 140, 0.12, 'triangle', 0.11, 0.0);
+        },
+        boost: () => {
+          // Ascending turbo sweep
+          playTone(220, 880, 0.18, 'sawtooth', 0.1);
+          playTone(440, 1760, 0.2, 'square', 0.09, 0.07);
+          playTone(880, 2637, 0.24, 'triangle', 0.1, 0.15);
+        },
+        heal: () => {
+          // Warm harp chord (arpeggio)
+          [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => playTone(f, f * 1.01, 0.3, 'triangle', 0.13, i * 0.055));
+          playTone(1567.98, 1567.98, 0.4, 'sine', 0.08, 0.26);
+        },
         // Step 1 — Stomp / Smash impact sounds
         stomp: () => { playTone(340, 150, 0.09, 'square', 0.16); playTone(520, 900, 0.1, 'triangle', 0.13, 0.02); },
         smash: () => { playTone(190, 60, 0.14, 'sawtooth', 0.16); playTone(720, 1500, 0.08, 'square', 0.1, 0.02); },
@@ -3058,6 +3446,12 @@
       const goldRushBanner = $('gold-rush-banner');
       const goldRushGlow = $('gold-rush-glow');
       const jrToast = $('jr-toast');
+      const zombieVignetteEl = $('zombie-danger-vignette');
+      const zombieWarningEl = $('zombie-warning');
+      const btnResume = $('btn-jr-resume');
+      const btnResumeText = $('btn-jr-resume-text');
+      const btnGoRevive = $('btn-go-revive');
+      const goTitleEl = $('go-title');
 
       const wpLayerA = $('wp-layer-a');
       const wpLayerB = $('wp-layer-b');
@@ -3152,6 +3546,9 @@
         updateHudLevel();
         renderWallpaperGrid();
         applyChallengeUI();
+        updateReviveButton();
+        if (GameState.screen === 'gameover') updateGameOverTitle();
+        refreshResumeUI();
       }
 
       // ================= STEP 3: STAGE BIOME (dawn → sunset → neon → cosmos) =================
@@ -3455,6 +3852,14 @@
       let magnetTimer = 0;       // remaining magnet duration (6s)
       let powerupTimer = 9;      // next powerup spawn countdown (9~13s)
       let swipeStart = null;     // swipe-down gesture tracker
+      // 3.0 — zombie chase, boost dash, freeze, auto-save
+      let zombieDistance = 100;  // 0 = caught (game over), 100 = safe far behind
+      let boostTimer = 0;        // boost dash remaining (2.5s)
+      let freezeTimer = 0;       // zombie freeze remaining (4.0s)
+      let zombieWarnTimer = 0;   // periodic zombieWarn growl cadence
+      let saveTimer = 0;         // periodic auto-save cadence (~1s)
+      let zombieDangerOn = false;
+      let zombiesFrozenOn = false;
 
       let entities = []; // { id, kind, x, y, w, h, el, passed, collected }
       let spawnTimer = 0;
@@ -3530,12 +3935,19 @@
         barrier: { cls: 'obs-barrier', w: 44, h: 36, html: '<div class="bar-leg1"></div><div class="bar-leg2"></div><div class="bar-top"></div>' },
         bomb: { cls: 'obs-bomb', w: 32, h: 34, html: '<div class="bomb-spark"></div><div class="bomb-ball"></div>' },
         drone: { cls: 'obs-drone', w: 38, h: 26, html: '<div class="dr-body"></div><div class="dr-eye"></div><div class="dr-rotor l"></div><div class="dr-rotor r"></div>' },
-        bird: { cls: 'obs-bird', w: 36, h: 24, html: '<div class="bd-wing"></div><div class="bd-body"></div><div class="bd-beak"></div><div class="bd-eye"></div>' }
+        bird: { cls: 'obs-bird', w: 36, h: 24, html: '<div class="bd-wing"></div><div class="bd-body"></div><div class="bd-beak"></div><div class="bd-eye"></div>' },
+        // 3.0 — front zombie (walker): ground/low obstacle, stomp (+350) or smash
+        walker: { cls: 'obs-walker', w: 30, h: 36, html: '<div class="wk-head"></div><div class="wk-eye"></div><div class="wk-mouth"></div><div class="wk-body"></div><div class="wk-arm l"></div><div class="wk-arm r"></div>' }
       };
       const POWERUP_DEFS = {
         magnet: { cls: 'pu-magnet', emoji: '🧲', w: 32, h: 32 },
-        shield: { cls: 'pu-shield', emoji: '🛡️', w: 32, h: 32 }
+        shield: { cls: 'pu-shield', emoji: '🛡️', w: 32, h: 32 },
+        boost: { cls: 'pu-boost', emoji: '⚡', w: 32, h: 32 },
+        freeze: { cls: 'pu-freeze', emoji: '❄️', w: 32, h: 32 },
+        bomb: { cls: 'pu-bomb', emoji: '💣', w: 32, h: 32 },
+        heart: { cls: 'pu-heart', emoji: '💖', w: 32, h: 32 }
       };
+      const ZOMBIE_CHASER_COUNT = 4;
       const pools = {
         coin: { free: [], all: [] },
         star: { free: [], all: [] },
@@ -3549,13 +3961,20 @@
           barrier: { free: [], all: [] },
           bomb: { free: [], all: [] },
           drone: { free: [], all: [] },
-          bird: { free: [], all: [] }
+          bird: { free: [], all: [] },
+          walker: { free: [], all: [] }
         },
         powerup: {
           magnet: { free: [], all: [] },
-          shield: { free: [], all: [] }
+          shield: { free: [], all: [] },
+          boost: { free: [], all: [] },
+          freeze: { free: [], all: [] },
+          bomb: { free: [], all: [] },
+          heart: { free: [], all: [] }
         }
       };
+      const zombieChasers = []; // 4 fixed sprites, created once at boot (zero DOM creation during play)
+      let zombiePhase = 0;
       const activeEffects = []; // active spark/pop entries, each with expiry + release timer
 
       function hidePoolEl(el) {
@@ -3625,6 +4044,18 @@
         });
         for (let i = 0; i < POOL_SIZES.spark; i++) createEffectEntry('spark');
         for (let i = 0; i < POOL_SIZES.pop; i++) createEffectEntry('pop');
+      }
+
+      // 3.0 — 4 fixed zombie chaser sprites (stylized DOM stickers, boot-allocated inside #entities-layer)
+      function initZombieChasers() {
+        for (let i = 0; i < ZOMBIE_CHASER_COUNT; i++) {
+          const el = document.createElement('div');
+          el.className = 'zombie-chaser';
+          el.innerHTML = '<div class="zc-hair"></div><div class="zc-head"></div><div class="zc-eye"></div><div class="zc-mouth"></div><div class="zc-body"></div><div class="zc-arm"></div><div class="zc-arm b"></div><div class="zc-leg l"></div><div class="zc-leg r"></div>';
+          el.style.display = 'none';
+          entitiesLayer.appendChild(el);
+          zombieChasers.push({ el, w: 40, h: 42, lag: i * 0.085, xOff: i * 7, phase: i * 1.37, scale: 1 - i * 0.045 });
+        }
       }
 
       function createPowerupEntry(kind) {
@@ -3739,7 +4170,9 @@
         // Speed ramps up over 60 seconds (around level 5) and caps
         const tNorm = Math.min(1, GameState.elapsedActive / 60);
         const base = 240 + tNorm * 230;
-        return GameState.turboActive ? base * 1.12 : base;
+        let speed = GameState.turboActive ? base * 1.12 : base;
+        if (boostTimer > 0) speed *= 1.45; // 3.0 — ⚡ Boost speed dash
+        return speed;
       }
 
       function updateHudLevel() {
@@ -3775,8 +4208,63 @@
           GameState.turboTimer = 6.0;
           GameState.turboCount += 1;
           SFX.turbo();
+          addZombieDistance(30); // Turbo pushes the zombie pack back
         }
         updateTurboLine();
+      }
+
+      // 3.0 — Zombie chase meter helpers
+      function addZombieDistance(delta) {
+        zombieDistance = Math.max(0, Math.min(100, zombieDistance + delta));
+        GameState.zombieDistance = zombieDistance;
+      }
+
+      function getZombieChaseRate() {
+        return Math.min(3.0, 1.35 + (GameState.level - 1) * 0.18);
+      }
+
+      function renderZombies(dt) {
+        const frozen = freezeTimer > 0;
+        if (frozen !== zombiesFrozenOn) {
+          zombiesFrozenOn = frozen;
+          for (let i = 0; i < zombieChasers.length; i++) zombieChasers[i].el.classList.toggle('frozen', frozen);
+        }
+        if (!frozen) zombiePhase += dt * 9.5;
+        const p = Math.max(0, Math.min(1, (55 - zombieDistance) / 55));
+        const rx = getRunnerX();
+        const groundY = getGroundY();
+        for (let i = 0; i < zombieChasers.length; i++) {
+          const z = zombieChasers[i];
+          const lag = z.lag;
+          const pi = Math.max(0, Math.min(1, (p - lag) / (1 - lag)));
+          if (pi <= 0.002) {
+            if (z.el.style.display !== 'none') z.el.style.display = 'none';
+            continue;
+          }
+          if (z.el.style.display === 'none') z.el.style.display = '';
+          const baseX = -76 + pi * (rx - 20 + 76) - z.xOff;
+          const bob = frozen ? 0 : Math.abs(Math.sin(zombiePhase + z.phase)) * 3.6;
+          const sway = frozen ? 0 : Math.sin(zombiePhase * 0.5 + z.phase) * 1.2;
+          const top = groundY - z.h - bob + sway;
+          z.el.style.transform = `translate3d(${baseX.toFixed(1)}px, ${top.toFixed(1)}px, 0) scale(${z.scale.toFixed(3)})`;
+        }
+        const danger = zombieDistance <= 30;
+        if (danger !== zombieDangerOn) {
+          zombieDangerOn = danger;
+          if (zombieVignetteEl) zombieVignetteEl.classList.toggle('active', danger);
+          if (zombieWarningEl) zombieWarningEl.classList.toggle('active', danger);
+        }
+      }
+
+      function resetZombies() {
+        zombieDangerOn = false;
+        zombiesFrozenOn = false;
+        if (zombieVignetteEl) zombieVignetteEl.classList.remove('active');
+        if (zombieWarningEl) zombieWarningEl.classList.remove('active');
+        for (let i = 0; i < zombieChasers.length; i++) {
+          zombieChasers[i].el.classList.remove('frozen');
+          zombieChasers[i].el.style.display = 'none';
+        }
       }
 
       function showFloatPop(x, y, text, color = '#FFDD46') {
@@ -3812,7 +4300,7 @@
       }
 
       function spawnObstacle() {
-        const kinds = ['squirrel', 'cone', 'crate'];
+        const kinds = ['squirrel', 'cone', 'crate', 'walker'];
         if (GameState.level >= 2) kinds.push('barrier', 'bomb', 'drone', 'bird');
         if (GameState.level >= 3) kinds.push('tallCrate');
 
@@ -3866,7 +4354,19 @@
       }
 
       function spawnPowerup() {
-        const kind = Math.random() < 0.5 ? 'magnet' : 'shield';
+        // 3.0 — 6 powerup kinds (magnet, shield, boost, freeze, bomb, heart)
+        const weighted = [
+          ['magnet', 1.0], ['shield', 1.0], ['boost', 1.15],
+          ['freeze', 1.0], ['bomb', 1.05], ['heart', 0.9]
+        ];
+        let total = 0;
+        for (let i = 0; i < weighted.length; i++) total += weighted[i][1];
+        let roll = Math.random() * total;
+        let kind = 'magnet';
+        for (let i = 0; i < weighted.length; i++) {
+          roll -= weighted[i][1];
+          if (roll <= 0) { kind = weighted[i][0]; break; }
+        }
         const pool = pools.powerup[kind];
         if (!pool || pool.free.length === 0) return;
         const entry = acquirePowerup(kind);
@@ -4104,14 +4604,16 @@
 
       function updateRunnerVisuals() {
         const playing = GameState.screen === 'playing';
-        const fever = playing && (GameState.turboActive || GameState.combo >= 8);
-        const hurt = playing && invulnTimer > 0;
+        const boosted = playing && boostTimer > 0;
+        const fever = playing && (GameState.turboActive || GameState.combo >= 8 || boosted);
+        const hurt = playing && invulnTimer > 0 && !boosted && !GameState.turboActive;
         const air = playing && !hurt && !fever && runnerY > 1;
         runnerEl.classList.toggle('fever', fever);
+        runnerEl.classList.toggle('boosted', boosted);
         runnerEl.classList.toggle('hurt', hurt);
         runnerEl.classList.toggle('air', air);
         if (feverNeonEl) feverNeonEl.classList.toggle('active', fever);
-        const speedOn = playing && (GameState.turboActive || GameState.combo >= 8);
+        const speedOn = playing && (GameState.turboActive || GameState.combo >= 8 || boosted);
         if (speedLinesEl) speedLinesEl.classList.toggle('active', speedOn);
         if (fastfallWrap) fastfallWrap.classList.toggle('air', playing && runnerY > 1);
         const emoji = hurt ? '😵' : air ? '😮' : '';
@@ -4152,18 +4654,27 @@
           GameState.shieldActive = false;
           updateShieldUI();
           invulnTimer = 1.1;
+          addZombieDistance(-15); // stumbling with shield break pulls zombies closer
           SFX.shieldBreak();
           addScreenShake();
           spawnSparkBurst(rx, cy, '#2df0c8');
           showFloatPop(rx, getGroundY() - RUNNER_H - runnerY - 12, tNow.shieldBreakPop, '#2df0c8');
+          if (zombieDistance <= 0) { triggerGameOver('zombie'); return true; }
           return false;
         }
         GameState.hearts = Math.max(0, GameState.hearts - 1);
         updateHudHearts(true);
         addScreenShake();
+        addZombieDistance(-30); // taking damage pulls the zombie pack 30 closer
         if (GameState.hearts <= 0) {
           SFX.hit();
-          triggerGameOver();
+          triggerGameOver('crash');
+          return true;
+        }
+        if (zombieDistance <= 0) {
+          SFX.hit();
+          spawnSparkBurst(rx, cy, '#e93323');
+          triggerGameOver('zombie');
           return true;
         }
         invulnTimer = 1.1;
@@ -4190,12 +4701,15 @@
       }
 
       // Stomp: descending onto the obstacle top (top 16px band) crushes it and bounces back up
+      // 3.0 — front zombie (walker) gives STOMP! +350; all stomps push the zombie pack back (+18)
       function triggerStomp(ent, groundY, rx) {
+        const pts = ent.kind === 'walker' ? 350 : 300;
         GameState.stompCount += 1;
-        GameState.score += 300;
+        GameState.score += pts;
         GameState.combo += 1;
         if (GameState.combo > GameState.bestCombo) GameState.bestCombo = GameState.combo;
         addTurbo(18);
+        addZombieDistance(18);
         runnerVy = 540;
         jumpsUsed = 1; // one more double jump available after the bounce
         fastFallActive = false;
@@ -4205,25 +4719,86 @@
         const cy = groundY - ent.y - ent.h * 0.5;
         spawnSparkBurst(cx, cy, '#FFDD46');
         spawnSparkBurst(cx, groundY - ent.y - ent.h, '#75F94C');
-        showFloatPop(cx, groundY - ent.y - ent.h - 12, 'STOMP! +300', '#FFDD46');
+        showFloatPop(cx, groundY - ent.y - ent.h - 12, `STOMP! +${pts}`, '#FFDD46');
         updateHudScore();
         launchObstacleAway(ent, 70 + Math.random() * 40, -120, 320, 280);
       }
 
-      // Smash: during Turbo, obstacles are smashed on contact with no heart/shield loss
+      // Smash: during Turbo/Boost, obstacles are smashed on contact with no heart/shield loss
       function triggerSmash(ent, groundY, rx) {
+        const pts = 200;
         GameState.smashCount += 1;
-        GameState.score += 200;
+        GameState.score += pts;
         addTurbo(10);
+        addZombieDistance(20);
         addScreenShake();
         SFX.smash();
         const cx = ent.x;
         const cy = groundY - ent.y - ent.h * 0.5;
         spawnSparkBurst(cx, cy, '#FF6B6B');
         spawnSparkBurst(cx, groundY - ent.y - ent.h, '#FFDD46');
-        showFloatPop(cx, groundY - ent.y - ent.h - 12, 'SMASH! +200', '#FF9F43');
+        showFloatPop(cx, groundY - ent.y - ent.h - 12, `SMASH! +${pts}`, '#FF9F43');
         updateHudScore();
         launchObstacleAway(ent, 150, -90, 380, 300);
+      }
+
+      // 3.0 — new powerup effects (Boost / Freeze / Bomb / Heart)
+      function activateBoost(entX, groundY, groundH) {
+        const tNow = I18N[GameState.lang];
+        boostTimer = 2.5;
+        invulnTimer = Math.max(invulnTimer, 2.5);
+        addZombieDistance(35);
+        SFX.boost();
+        showFloatPop(entX, groundY - groundH - 8, tNow.boostPop, '#FFC400');
+        spawnSparkBurst(entX, groundY - groundH * 0.5, '#FFC400');
+        updateRunnerVisuals();
+      }
+
+      function activateFreeze(entX, groundY, groundH) {
+        const tNow = I18N[GameState.lang];
+        freezeTimer = 4.0;
+        SFX.freeze();
+        showFloatPop(entX, groundY - groundH - 8, tNow.freezePop, '#7FE3FF');
+        spawnSparkBurst(entX, groundY - groundH * 0.5, '#7FE3FF');
+      }
+
+      function detonateBomb(entX, groundY, groundH, beforeIndex) {
+        const tNow = I18N[GameState.lang];
+        let cleared = 0;
+        for (let j = entities.length - 1; j >= 0; j--) {
+          const e = entities[j];
+          if (e.type !== 'obs') continue;
+          const cx = e.x;
+          const cy = groundY - e.y - e.h * 0.5;
+          spawnSparkBurst(cx, cy, '#FF9F43');
+          spawnSparkBurst(cx, groundY - e.y - e.h, '#FFDD46');
+          launchObstacleAway(e, (Math.random() - 0.5) * 140 + 60, -150, 380, 320);
+          entities.splice(j, 1);
+          if (j < beforeIndex) cleared += 1;
+        }
+        GameState.score += 400;
+        addTurbo(20);
+        addScreenShake();
+        SFX.bomb();
+        showFloatPop(entX, groundY - groundH - 8, tNow.bombPop, '#FF9F43');
+        spawnSparkBurst(entX, groundY - groundH * 0.5, '#FF6B6B');
+        updateHudScore();
+        return cleared;
+      }
+
+      function healHeart(entX, groundY, groundH) {
+        const tNow = I18N[GameState.lang];
+        if (GameState.hearts < GameState.maxHearts) {
+          GameState.hearts = Math.min(GameState.maxHearts, GameState.hearts + 1);
+          updateHudHearts(false);
+          showFloatPop(entX, groundY - groundH - 8, tNow.heartPop, '#FF5470');
+        } else {
+          GameState.score += 250;
+          updateHudScore();
+          showFloatPop(entX, groundY - groundH - 8, tNow.heartFullPop, '#FF5470');
+        }
+        SFX.heal();
+        spawnSparkBurst(entX, groundY - groundH * 0.5, '#FF5470');
       }
 
       // ================= GAME LIFECYCLE =================
@@ -4250,6 +4825,9 @@
         GameState.challengeBroken = false;
         GameState.shieldActive = false;
         GameState.magnetTimer = 0;
+        GameState.zombieDistance = 100;
+        GameState.reviveUsed = false;
+        GameState.gameOverReason = 'crash';
         GameState.lastRun = null;
 
         runnerY = 0;
@@ -4266,6 +4844,14 @@
         itemTimer = 0.4;
         coinStreak = 0;
         lastCollectTime = 0;
+        // 3.0 resets
+        zombieDistance = 100;
+        boostTimer = 0;
+        freezeTimer = 0;
+        zombieWarnTimer = 0;
+        saveTimer = 0;
+        zombiePhase = 0;
+        resetZombies();
 
         // Step 3/4 reset: end any rush, clear banners, restore dawn biome & challenge bar
         endGoldRush();
@@ -4300,10 +4886,180 @@
         syncBgm();
       }
 
+      // ================= 3.0 AUTO-SAVE & RESUME (jr_resume_v1) =================
+      function saveActiveRun() {
+        if (!(GameState.screen === 'playing' || GameState.screen === 'paused')) return;
+        const data = {
+          v: 1,
+          score: GameState.score,
+          level: GameState.level,
+          elapsed: GameState.elapsedActive,
+          hearts: GameState.hearts,
+          combo: GameState.combo,
+          bestCombo: GameState.bestCombo,
+          turbo: GameState.turbo,
+          turboActive: GameState.turboActive,
+          turboTimer: GameState.turboTimer,
+          zombieDistance: Math.round(zombieDistance * 10) / 10,
+          activePowerups: {
+            shield: !!GameState.shieldActive,
+            magnet: Math.round(magnetTimer * 10) / 10,
+            boost: Math.round(boostTimer * 10) / 10,
+            freeze: Math.round(freezeTimer * 10) / 10
+          },
+          targetLevel: GameState.targetLevel,
+          targetScore: GameState.challengeActive ? GameState.challengeBeat : 0,
+          challengeBeat: GameState.challengeActive ? GameState.challengeBeat : 0,
+          challengeWho: GameState.challengeActive ? GameState.challengeWho : '',
+          coins: GameState.coins,
+          stars: GameState.stars,
+          turboCount: GameState.turboCount,
+          distance: Math.round(GameState.distance * 10) / 10,
+          nearMissCount: GameState.nearMissCount,
+          stompCount: GameState.stompCount,
+          smashCount: GameState.smashCount,
+          reviveUsed: !!GameState.reviveUsed,
+          savedAt: Date.now()
+        };
+        try { localStorage.setItem(STORAGE.RESUME, JSON.stringify(data)); } catch { /* ignore quota */ }
+      }
+
+      function clearSavedRun() {
+        try { localStorage.removeItem(STORAGE.RESUME); } catch { /* ignore */ }
+      }
+
+      function readSavedRun() {
+        try {
+          const raw = localStorage.getItem(STORAGE.RESUME);
+          if (!raw) return null;
+          const d = JSON.parse(raw);
+          if (!d || typeof d !== 'object') return null;
+          if (!Number.isFinite(Number(d.score)) || Number(d.score) < 0) return null;
+          if (!Number.isFinite(Number(d.level)) || Number(d.level) < 1) return null;
+          if (!Number.isFinite(Number(d.hearts)) || Number(d.hearts) < 1) return null;
+          return d;
+        } catch { return null; }
+      }
+
+      function refreshResumeUI() {
+        if (!btnResume) return;
+        const t = I18N[GameState.lang];
+        const onStart = GameState.screen === 'start';
+        const saved = onStart ? readSavedRun() : null;
+        if (saved) {
+          const lv = Math.max(1, Math.round(Number(saved.level) || 1));
+          const sc = Math.max(0, Math.round(Number(saved.score) || 0));
+          if (btnResumeText) btnResumeText.textContent = t.resumeBtn(lv, sc);
+          btnResume.style.display = '';
+          btnResume.dataset.hasRun = '1';
+        } else {
+          btnResume.style.display = 'none';
+          delete btnResume.dataset.hasRun;
+          if (onStart) {
+            try {
+              if (localStorage.getItem(STORAGE.RESUME) && !readSavedRun()) localStorage.removeItem(STORAGE.RESUME);
+            } catch { /* ignore */ }
+          }
+        }
+      }
+
+      function beginQuickGo() {
+        const tq = I18N[GameState.lang];
+        countdownOverlay.classList.add('active');
+        countdownNum.textContent = tq.quickGo || 'GO!';
+        countdownNum.style.animation = 'none';
+        void countdownNum.offsetWidth;
+        countdownNum.style.animation = '';
+        SFX.go();
+        countdownTimerId = setTimeout(() => {
+          countdownTimerId = null;
+          countdownOverlay.classList.remove('active');
+          GameState.screen = 'playing';
+          lastTime = performance.now();
+          updateRunnerVisuals();
+          syncBgm();
+          rafId = requestAnimationFrame(gameLoop);
+        }, 500);
+      }
+
+      function startResume(saved) {
+        if (!saved) return;
+        if (countdownTimerId) { clearInterval(countdownTimerId); clearTimeout(countdownTimerId); countdownTimerId = null; }
+        if (rafId) cancelAnimationFrame(rafId);
+        showScreen('countdown');
+        syncStageMetrics();
+        resetRunState();
+
+        GameState.score = Math.max(0, Math.round(Number(saved.score) || 0));
+        GameState.level = Math.max(1, Math.round(Number(saved.level) || 1));
+        GameState.elapsedActive = Math.max(0, Number(saved.elapsed) || 0);
+        GameState.hearts = Math.min(GameState.maxHearts, Math.max(1, Math.round(Number(saved.hearts) || 1)));
+        GameState.combo = Math.max(1, Math.round(Number(saved.combo) || 1));
+        GameState.bestCombo = Math.max(GameState.combo, Math.round(Number(saved.bestCombo) || 1));
+        GameState.coins = Math.max(0, Math.round(Number(saved.coins) || 0));
+        GameState.stars = Math.max(0, Math.round(Number(saved.stars) || 0));
+        GameState.turbo = Math.max(0, Math.min(100, Number(saved.turbo) || 0));
+        GameState.turboActive = !!saved.turboActive && (Number(saved.turboTimer) || 0) > 0;
+        GameState.turboTimer = GameState.turboActive ? Math.max(0.5, Number(saved.turboTimer) || 0) : 0;
+        if (!GameState.turboActive) GameState.turbo = Math.min(GameState.turbo, 99);
+        GameState.turboCount = Math.max(0, Math.round(Number(saved.turboCount) || 0));
+        GameState.distance = Math.max(0, Number(saved.distance) || 0);
+        GameState.nearMissCount = Math.max(0, Math.round(Number(saved.nearMissCount) || 0));
+        GameState.stompCount = Math.max(0, Math.round(Number(saved.stompCount) || 0));
+        GameState.smashCount = Math.max(0, Math.round(Number(saved.smashCount) || 0));
+        GameState.reviveUsed = !!saved.reviveUsed;
+        GameState.gameOverReason = 'crash';
+
+        const ap = saved.activePowerups || {};
+        GameState.shieldActive = !!ap.shield;
+        magnetTimer = Math.max(0, Number(ap.magnet) || 0);
+        GameState.magnetTimer = magnetTimer;
+        boostTimer = Math.max(0, Number(ap.boost) || 0);
+        freezeTimer = Math.max(0, Number(ap.freeze) || 0);
+        const zdRaw = Number(saved.zombieDistance);
+        zombieDistance = Number.isFinite(zdRaw) ? Math.max(1, Math.min(100, zdRaw)) : 100;
+        GameState.zombieDistance = zombieDistance;
+        invulnTimer = 1.0; // brief safety window right after resuming
+
+        const savedTL = saved.targetLevel;
+        if (savedTL === 'endless' || [3, 5, 10, 15, 20].includes(Number(savedTL))) {
+          GameState.targetLevel = savedTL === 'endless' ? 'endless' : Number(savedTL);
+          try { localStorage.setItem(STORAGE.TARGET, String(GameState.targetLevel)); } catch { /* ignore */ }
+          applyTargetUI();
+        }
+        const cb = Number(saved.challengeBeat || saved.targetScore) || 0;
+        if (cb > 0) {
+          GameState.challengeActive = true;
+          GameState.challengeBeat = cb;
+          GameState.challengeWho = saved.challengeWho || (GameState.lang === 'ko' ? '도전자' : 'Rival');
+        } else {
+          GameState.challengeActive = false;
+          GameState.challengeBeat = 0;
+          GameState.challengeWho = '';
+        }
+
+        setBiome(GameState.level);
+        updateStageWallpaper(GameState.level, true);
+        updateHudScore();
+        updateHudLevel();
+        updateHudHearts(false);
+        updateShieldUI();
+        updateTurboLine();
+        applyChallengeUI();
+        comboPopEl.classList.remove('show');
+        renderRunner(0);
+        updateRunnerVisuals();
+        renderZombies(0);
+        showToast(I18N[GameState.lang].resumeRestored);
+        beginQuickGo();
+      }
+
       function startRun(quick = false) {
         if (countdownTimerId) { clearInterval(countdownTimerId); clearTimeout(countdownTimerId); countdownTimerId = null; }
         if (rafId) cancelAnimationFrame(rafId);
 
+        clearSavedRun();
+        refreshResumeUI();
         showScreen('countdown');
         syncStageMetrics();
         resetRunState();
@@ -4311,22 +5067,7 @@
 
         // Step 4 — 0.5s instant restart: 'GO!' then run (only from game over / success "다시 하기")
         if (quick) {
-          const tq = I18N[GameState.lang];
-          countdownOverlay.classList.add('active');
-          countdownNum.textContent = tq.quickGo || 'GO!';
-          countdownNum.style.animation = 'none';
-          void countdownNum.offsetWidth;
-          countdownNum.style.animation = '';
-          SFX.go();
-          countdownTimerId = setTimeout(() => {
-            countdownTimerId = null;
-            countdownOverlay.classList.remove('active');
-            GameState.screen = 'playing';
-            lastTime = performance.now();
-            updateRunnerVisuals();
-            syncBgm();
-            rafId = requestAnimationFrame(gameLoop);
-          }, 500);
+          beginQuickGo();
           return;
         }
 
@@ -4379,11 +5120,29 @@
         `).join('');
       }
 
-      function triggerGameOver() {
+      function updateGameOverTitle() {
+        if (!goTitleEl) return;
+        const t = I18N[GameState.lang];
+        goTitleEl.textContent = GameState.gameOverReason === 'zombie' ? t.zombieCaught : t.wipeout;
+      }
+
+      function updateReviveButton() {
+        if (!btnGoRevive) return;
+        const t = I18N[GameState.lang];
+        btnGoRevive.textContent = GameState.reviveUsed ? t.reviveUsed : t.reviveBtn;
+        btnGoRevive.disabled = !!GameState.reviveUsed;
+        btnGoRevive.classList.toggle('used', !!GameState.reviveUsed);
+      }
+
+      function triggerGameOver(reason = 'crash') {
         if (rafId) cancelAnimationFrame(rafId);
         endGoldRush();
         SFX.crash();
         landShakeTimer = 0.35;
+        GameState.gameOverReason = reason === 'zombie' ? 'zombie' : 'crash';
+        // Normal game over clears the auto-save (revive resumes from live state and re-saves)
+        clearSavedRun();
+        refreshResumeUI();
 
         const isNewBest = GameState.score > GameState.best;
         if (isNewBest) {
@@ -4392,6 +5151,10 @@
         }
 
         const t = I18N[GameState.lang];
+        if (GameState.gameOverReason === 'zombie') {
+          SFX.zombieWarn();
+          showFloatPop(getRunnerX(), getGroundY() - RUNNER_H - runnerY - 24, t.zombieCaught, '#ff5470');
+        }
         const rankIdx = GameState.score >= 1500 ? 3 : GameState.score >= 700 ? 2 : GameState.score >= 250 ? 1 : 0;
         $('go-rank').textContent = t.ranks[rankIdx];
         $('go-score').textContent = GameState.score.toLocaleString();
@@ -4415,7 +5178,48 @@
         }
 
         renderStatsGrid('go-stats');
+        updateGameOverTitle();
+        updateReviveButton();
         showScreen('gameover');
+      }
+
+      // 3.0 — Game Over revive: 1 per run, restores 2 hearts, zombieDistance = 65, 2s invulnerability
+      function reviveRun() {
+        if (GameState.screen !== 'gameover' || GameState.reviveUsed) return;
+        SFX.click();
+        ensureAudio();
+        GameState.reviveUsed = true;
+        GameState.hearts = Math.min(GameState.maxHearts, 2);
+        zombieDistance = 65;
+        GameState.zombieDistance = zombieDistance;
+        boostTimer = 0;
+        freezeTimer = 0;
+        magnetTimer = 0;
+        GameState.magnetTimer = 0;
+        GameState.shieldActive = false;
+        invulnTimer = 2.0;
+        GameState.gameOverReason = 'crash';
+        GameState.lastRun = null;
+        landShakeTimer = 0;
+        clearEntities();
+        syncStageMetrics();
+        setBiome(GameState.level);
+        updateStageWallpaper(GameState.level, true);
+        updateHudScore();
+        updateHudLevel();
+        updateHudHearts(false);
+        updateShieldUI();
+        updateTurboLine();
+        updateReviveButton();
+        renderRunner(0);
+        renderZombies(0);
+        showScreen('countdown');
+        updateRunnerVisuals();
+        const t = I18N[GameState.lang];
+        showFloatPop(getRunnerX(), getGroundY() - RUNNER_H - runnerY - 26, t.revivePop, '#ff5470');
+        SFX.heal();
+        saveTimer = 0;
+        beginQuickGo();
       }
 
       function spawnFirework(layer, cxPct, cyPct, colors, delayMs) {
@@ -4482,6 +5286,8 @@
       function triggerSuccess() {
         if (rafId) cancelAnimationFrame(rafId);
         endGoldRush();
+        clearSavedRun();
+        refreshResumeUI();
         SFX.fanfare();
         spawnConfetti();
 
@@ -4565,10 +5371,47 @@
           updateTurboLine();
         }
 
+        // 3.0 — Boost dash (2.5s) & zombie freeze (4.0s) timers
+        if (boostTimer > 0) {
+          boostTimer = Math.max(0, boostTimer - dt);
+          if (boostTimer <= 0) updateRunnerVisuals();
+        }
+        if (freezeTimer > 0) {
+          freezeTimer = Math.max(0, freezeTimer - dt);
+        }
+
         // Invulnerability blink (1.1s) & Magnet duration (6s)
         if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
         if (magnetTimer > 0) magnetTimer = Math.max(0, magnetTimer - dt);
         GameState.magnetTimer = magnetTimer;
+
+        // 3.0 — Zombie pack chase: closes in unless the pack is Frozen solid
+        if (freezeTimer <= 0) {
+          zombieDistance = Math.max(0, zombieDistance - getZombieChaseRate() * dt);
+        }
+        GameState.zombieDistance = zombieDistance;
+        if (zombieDistance <= 0) {
+          renderZombies(dt);
+          triggerGameOver('zombie');
+          return;
+        }
+        if (zombieDistance <= 30) {
+          zombieWarnTimer -= dt;
+          if (zombieWarnTimer <= 0) {
+            SFX.zombieWarn();
+            zombieWarnTimer = 1.9;
+          }
+        } else {
+          zombieWarnTimer = 0;
+        }
+        renderZombies(dt);
+
+        // 3.0 — periodic auto-save (~1s)
+        saveTimer += dt;
+        if (saveTimer >= 1) {
+          saveTimer = 0;
+          saveActiveRun();
+        }
 
         const speed = getCurrentSpeed();
         GameState.distance += (speed * dt) / 28;
@@ -4694,8 +5537,8 @@
                 entities.splice(i, 1);
                 continue;
               }
-              // Step 1 — Turbo Smash: invincible rush smashes obstacles without losing hearts/shield
-              if (GameState.turboActive) {
+              // Step 1 — Turbo/Boost invincible dash smashes obstacles without losing hearts/shield
+              if (GameState.turboActive || boostTimer > 0) {
                 ent.passed = true;
                 triggerSmash(ent, groundY, rx);
                 entities.splice(i, 1);
@@ -4730,20 +5573,36 @@
             }
           } else if (ent.type === 'powerup') {
             if (overlap) {
+              const gh = groundY - ent.y - ent.h;
+              let clearedByBomb = 0;
               if (ent.kind === 'magnet') {
                 magnetTimer = 6.0;
                 GameState.magnetTimer = magnetTimer;
                 SFX.magnet();
-                showFloatPop(ent.x, groundY - ent.y - ent.h - 8, tNow.magnetPop, '#53b5f9');
-              } else {
+                showFloatPop(ent.x, gh - 8, tNow.magnetPop, '#53b5f9');
+                spawnSparkBurst(ent.x, groundY - ent.y - ent.h * 0.5, '#53b5f9');
+              } else if (ent.kind === 'shield') {
                 GameState.shieldActive = true;
                 updateShieldUI();
                 SFX.shield();
-                showFloatPop(ent.x, groundY - ent.y - ent.h - 8, tNow.shieldPop, '#2df0c8');
+                showFloatPop(ent.x, gh - 8, tNow.shieldPop, '#2df0c8');
+                spawnSparkBurst(ent.x, groundY - ent.y - ent.h * 0.5, '#2df0c8');
+              } else if (ent.kind === 'boost') {
+                activateBoost(ent.x, groundY, ent.h);
+              } else if (ent.kind === 'freeze') {
+                activateFreeze(ent.x, groundY, ent.h);
+              } else if (ent.kind === 'bomb') {
+                releasePowerup(ent);
+                entities.splice(i, 1);
+                clearedByBomb = detonateBomb(ent.x, groundY, ent.h, i);
+                i -= clearedByBomb;
+                continue;
+              } else if (ent.kind === 'heart') {
+                healHeart(ent.x, groundY, ent.h);
               }
-              spawnSparkBurst(ent.x, groundY - ent.y - ent.h * 0.5, ent.kind === 'magnet' ? '#53b5f9' : '#2df0c8');
               releasePowerup(ent);
               entities.splice(i, 1);
+              if (clearedByBomb) i -= clearedByBomb;
               continue;
             }
           } else if (!ent.collected && overlap) {
@@ -5261,6 +6120,7 @@
           if (GameState.screen === 'playing') {
             if (rafId) cancelAnimationFrame(rafId);
             showScreen('paused');
+            saveActiveRun();
           } else if (GameState.screen === 'paused') {
             showScreen('playing');
             lastTime = performance.now();
@@ -5280,6 +6140,8 @@
         $('btn-pause-restart').onclick = () => { SFX.click(); startRun(); };
         const goHome = () => {
           SFX.click();
+          // Leaving an active run mid-way: keep it resumable from the start screen
+          if (GameState.screen === 'playing' || GameState.screen === 'paused') saveActiveRun();
           if (rafId) cancelAnimationFrame(rafId);
           if (countdownTimerId) { clearInterval(countdownTimerId); clearTimeout(countdownTimerId); countdownTimerId = null; }
           endGoldRush();
@@ -5288,8 +6150,30 @@
           updateStageWallpaper(1, true);
           setBiome(1);
           applyLang();
+          refreshResumeUI();
         };
         $('btn-pause-home').onclick = goHome;
+        // 3.0 — Start-screen resume button
+        if (btnResume) {
+          btnResume.onclick = () => {
+            SFX.click();
+            ensureAudio();
+            const saved = readSavedRun();
+            if (!saved) { refreshResumeUI(); return; }
+            startResume(saved);
+          };
+        }
+        // 3.0 — Game Over revive button
+        if (btnGoRevive) btnGoRevive.onclick = () => { reviveRun(); };
+        // 3.0 — Auto-save on tab hide / page leave
+        const onAutoSaveLeave = () => {
+          if (GameState.screen === 'playing' || GameState.screen === 'paused') saveActiveRun();
+        };
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') onAutoSaveLeave();
+        });
+        window.addEventListener('pagehide', onAutoSaveLeave);
+        window.addEventListener('beforeunload', onAutoSaveLeave);
         // Step 4 — 0.5s instant restart from game over / success
         $('btn-go-again').onclick = () => { SFX.click(); startRun(true); };
         $('btn-go-home').onclick = goHome;
@@ -5326,16 +6210,19 @@
       // ================= BOOT =================
       initStageMetricsSync();
       initPools();
+      initZombieChasers();
       initStars();
       loadSavedState();
       applyFaceUI();
       applyTargetUI();
       applyLang();
+      resetZombies();
       setBiome(1);
       updateHudHearts();
       updateShieldUI();
       updateRunnerVisuals();
       bindEvents();
+      refreshResumeUI();
     })();
   </script>
 </body>
