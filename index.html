@@ -32,6 +32,13 @@
   <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Noto+Sans+KR:wght@700;900&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
 
   <style>
+    /* Step 3 — Animatable theme color tokens (L1 dawn → L2 sunset → L3 neon night → L4+ cosmos) */
+    @property --bg-top { syntax: '<color>'; inherits: true; initial-value: #2a1e5c; }
+    @property --bg-bot { syntax: '<color>'; inherits: true; initial-value: #17203f; }
+    @property --ground-top { syntax: '<color>'; inherits: true; initial-value: #3b2d7a; }
+    @property --ground-bot { syntax: '<color>'; inherits: true; initial-value: #1a153a; }
+    @property --stripe { syntax: '<color>'; inherits: true; initial-value: rgba(255, 221, 70, 0.32); }
+
     :root {
       --yellow: #FFDD46;
       --ink: #000000;
@@ -41,12 +48,48 @@
       --gold: #FFC400;
       --bg-top: #2a1e5c;
       --bg-bot: #17203f;
+      --ground-top: #3b2d7a;
+      --ground-bot: #1a153a;
+      --stripe: rgba(255, 221, 70, 0.32);
       --card-bg: #ffffff;
       --shadow: 4px 4px 0 #000000;
       --shadow-sm: 3px 3px 0 #000000;
       --border: 3px solid #000000;
       --font-title: 'Luckiest Guy', 'Noto Sans KR', system-ui, sans-serif;
       --font-body: 'Space Grotesk', 'Noto Sans KR', system-ui, sans-serif;
+    }
+    html {
+      transition: --bg-top 900ms ease, --bg-bot 900ms ease, --ground-top 900ms ease, --ground-bot 900ms ease, --stripe 900ms ease;
+    }
+
+    /* Stage Themes — L1 dawn (deep indigo) → L2 sunset (purple-orange) → L3 neon night (teal) → L4+ cosmos */
+    html[data-biome="dawn"] {
+      --bg-top: #2a1e5c;
+      --bg-bot: #17203f;
+      --ground-top: #3b2d7a;
+      --ground-bot: #1a153a;
+      --stripe: rgba(255, 221, 70, 0.32);
+    }
+    html[data-biome="sunset"] {
+      --bg-top: #6a2a7c;
+      --bg-bot: #ff8a5c;
+      --ground-top: #7d3563;
+      --ground-bot: #3a1730;
+      --stripe: rgba(255, 196, 130, 0.46);
+    }
+    html[data-biome="neon"] {
+      --bg-top: #04263b;
+      --bg-bot: #0a5c6e;
+      --ground-top: #0e3d52;
+      --ground-bot: #061c2b;
+      --stripe: rgba(64, 255, 225, 0.42);
+    }
+    html[data-biome="cosmos"] {
+      --bg-top: #090920;
+      --bg-bot: #1c1248;
+      --ground-top: #2a1c5e;
+      --ground-bot: #09071c;
+      --stripe: rgba(180, 150, 255, 0.4);
     }
 
     * {
@@ -691,7 +734,7 @@
       right: 0;
       top: calc(82%);
       bottom: 0;
-      background: linear-gradient(180deg, #3b2d7a 0%, #1a153a 100%);
+      background: linear-gradient(180deg, var(--ground-top) 0%, var(--ground-bot) 100%);
       z-index: 11;
     }
     .ground-stripes {
@@ -702,8 +745,8 @@
       height: 12px;
       background: repeating-linear-gradient(
         90deg,
-        rgba(255, 221, 70, 0.32) 0px,
-        rgba(255, 221, 70, 0.32) 28px,
+        var(--stripe) 0px,
+        var(--stripe) 28px,
         transparent 28px,
         transparent 64px
       );
@@ -1478,6 +1521,206 @@
     .fastfall-arrow { font-size: 17px; line-height: 1; font-weight: 900; }
     .fastfall-label { font-size: 9.5px; line-height: 1; font-weight: 900; letter-spacing: 0.2px; }
 
+    /* ================= STEP 1~4 REBOOT OVERLAYS (static DOM — zero createElement during play) ================= */
+    /* Step 1 — Speed Lines (turboActive or high combo) */
+    #speed-lines {
+      position: absolute;
+      inset: 0;
+      z-index: 31;
+      pointer-events: none;
+      overflow: hidden;
+      opacity: 0;
+      transition: opacity 180ms ease;
+    }
+    #speed-lines.active { opacity: 1; }
+    .speed-line {
+      position: absolute;
+      left: 0;
+      width: 26vw;
+      height: 3px;
+      border-radius: 3px;
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.85) 55%, rgba(125, 230, 255, 0.95) 100%);
+      box-shadow: 0 0 8px rgba(125, 230, 255, 0.8);
+      opacity: 0;
+      transform: translate3d(110vw, 0, 0);
+      will-change: transform, opacity;
+    }
+    .speed-line:nth-child(1) { top: 7%; width: 20vw; animation-duration: 0.46s; animation-delay: 0s; }
+    .speed-line:nth-child(2) { top: 17%; width: 30vw; animation-duration: 0.40s; animation-delay: 0.09s; }
+    .speed-line:nth-child(3) { top: 29%; width: 18vw; animation-duration: 0.52s; animation-delay: 0.04s; }
+    .speed-line:nth-child(4) { top: 41%; width: 34vw; animation-duration: 0.38s; animation-delay: 0.15s; }
+    .speed-line:nth-child(5) { top: 53%; width: 22vw; animation-duration: 0.48s; animation-delay: 0.07s; }
+    .speed-line:nth-child(6) { top: 65%; width: 32vw; animation-duration: 0.42s; animation-delay: 0.12s; }
+    .speed-line:nth-child(7) { top: 77%; width: 20vw; animation-duration: 0.50s; animation-delay: 0.03s; }
+    .speed-line:nth-child(8) { top: 89%; width: 28vw; animation-duration: 0.44s; animation-delay: 0.18s; }
+    #speed-lines.active .speed-line {
+      animation-name: speedLineSweep;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
+    }
+    @keyframes speedLineSweep {
+      0% { transform: translate3d(110vw, 0, 0); opacity: 0; }
+      12% { opacity: 0.92; }
+      100% { transform: translate3d(-45vw, 0, 0); opacity: 0; }
+    }
+
+    /* Step 3 — Gold Rush banner + golden edge glow */
+    #gold-rush-glow {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 300ms ease;
+      box-shadow: inset 0 0 70px rgba(255, 196, 0, 0.55), inset 0 0 24px rgba(255, 221, 70, 0.4);
+    }
+    #gold-rush-glow.active { opacity: 1; }
+    #gold-rush-banner {
+      position: absolute;
+      left: 50%;
+      top: 25%;
+      transform: translate(-50%, -50%) scale(0.6);
+      z-index: 34;
+      pointer-events: none;
+      opacity: 0;
+      padding: 8px 20px;
+      border-radius: 999px;
+      border: 3px solid #000;
+      background: linear-gradient(90deg, #ffdd46 0%, #ffc400 50%, #ff9f43 100%);
+      color: #000;
+      font-family: 'Luckiest Guy', 'Noto Sans KR', sans-serif;
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      line-height: 1.15;
+      white-space: nowrap;
+      box-shadow: 0 0 22px rgba(255, 196, 0, 0.9), 4px 4px 0 #000;
+      transition: opacity 160ms ease, transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    #gold-rush-banner.active {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+      animation: goldRushPulse 0.5s ease-in-out infinite alternate;
+    }
+    @keyframes goldRushPulse {
+      from { filter: brightness(1); }
+      to { filter: brightness(1.2); }
+    }
+
+    /* Step 4 — Challenge Bar (?beat=&who=) below the slim HUD */
+    .challenge-bar {
+      position: absolute;
+      top: calc(max(6px, env(safe-area-inset-top)) + 54px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(300px, calc(100vw - 36px));
+      z-index: 34;
+      pointer-events: none;
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      padding: 3px 10px 4px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.42);
+      border: 2px solid #000;
+    }
+    .challenge-bar.active { display: flex; }
+    .challenge-label {
+      font-size: 11px;
+      font-weight: 900;
+      color: #fff;
+      text-align: center;
+      line-height: 1.2;
+      text-shadow: 1px 1px 0 #000;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .challenge-track {
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      overflow: hidden;
+    }
+    .challenge-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #53b5f9, #ffdd46, #ff9f43);
+      transition: width 120ms linear;
+    }
+    .challenge-bar.broken .challenge-fill {
+      background: linear-gradient(90deg, #ffdd46, #ffc400, #ff6b9a);
+      box-shadow: 0 0 10px #ffdd46;
+    }
+    #challenge-win {
+      position: absolute;
+      left: 50%;
+      top: 38%;
+      transform: translate(-50%, -50%) scale(0.55) rotate(-4deg);
+      z-index: 36;
+      pointer-events: none;
+      opacity: 0;
+      padding: 10px 20px;
+      border-radius: 18px;
+      border: 3px solid #000;
+      background: linear-gradient(135deg, #ffdd46 0%, #ff9f68 55%, #ff6b9a 100%);
+      color: #000;
+      font-family: 'Luckiest Guy', 'Noto Sans KR', sans-serif;
+      font-size: 22px;
+      font-weight: 900;
+      line-height: 1.2;
+      white-space: nowrap;
+      box-shadow: 0 0 26px rgba(255, 221, 70, 0.95), 5px 5px 0 #000;
+      transition: opacity 160ms ease, transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    #challenge-win.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1) rotate(-2deg);
+    }
+
+    /* Shared Toast (challenge link copied) */
+    #jr-toast {
+      position: fixed;
+      left: 50%;
+      bottom: max(26px, calc(env(safe-area-inset-bottom) + 16px));
+      transform: translate(-50%, 14px);
+      z-index: 80;
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: 2.5px solid #000;
+      background: #ffdd46;
+      color: #000;
+      font-size: 13px;
+      font-weight: 900;
+      box-shadow: 3px 3px 0 #000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 160ms ease, transform 180ms ease;
+      white-space: nowrap;
+      max-width: calc(100vw - 32px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #jr-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    /* Stacked button rows (game over / success) */
+    .btn-stack {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .btn-stack .btn-row {
+      margin-top: 0;
+      flex-wrap: nowrap;
+    }
+    .btn-stack .btn-row .btn-action {
+      flex: 1 1 0;
+      min-width: 0;
+      white-space: nowrap;
+    }
+
     /* ================= OVERLAYS (PAUSE / GAME OVER / SUCCESS / MODALS) ================= */
     .overlay {
       position: absolute;
@@ -2002,7 +2245,7 @@
       #success-overlay .pill-badge.lime,
       #success-overlay #suc-score,
       #success-overlay #suc-stats,
-      #success-overlay .btn-row {
+      #success-overlay .btn-stack {
         grid-column: 2;
       }
       #success-overlay .cheer-hero { grid-row: 1; }
@@ -2018,11 +2261,19 @@
         align-self: end;
         max-width: 100%;
       }
-      #success-overlay .btn-row { grid-row: 4; grid-column: 1 / -1; margin-top: 4px; }
+      #success-overlay .btn-stack { grid-row: 4; grid-column: 1 / -1; margin-top: 4px; gap: 5px; }
+      #success-overlay .btn-stack .btn-action { padding: 8px 8px; }
       #success-overlay .sunburst-bg {
         left: 110px;
         top: 50%;
       }
+
+      /* Reboot overlays in short landscape */
+      #gold-rush-banner { top: 32%; font-size: 20px; padding: 5px 16px; }
+      #challenge-win { top: 42%; font-size: 18px; padding: 7px 16px; }
+      .challenge-bar { width: min(320px, 62vw); }
+      #gameover-overlay .btn-stack { gap: 5px; }
+      #gameover-overlay .btn-stack .btn-action { padding: 8px 8px; }
     }
   </style>
 </head>
@@ -2123,6 +2374,14 @@
     <!-- ================= PLAY SCREEN ================= -->
     <section class="screen" id="play-screen">
       <div class="fever-neon" id="fever-neon" aria-hidden="true"></div>
+      <!-- Step 1: Speed Lines (turboActive / high combo) — static DOM, toggled by class -->
+      <div id="speed-lines" aria-hidden="true">
+        <span class="speed-line"></span><span class="speed-line"></span><span class="speed-line"></span><span class="speed-line"></span>
+        <span class="speed-line"></span><span class="speed-line"></span><span class="speed-line"></span><span class="speed-line"></span>
+      </div>
+      <!-- Step 3: Gold Rush glow + banner -->
+      <div id="gold-rush-glow" aria-hidden="true"></div>
+      <div id="gold-rush-banner" aria-hidden="true">🔥 GOLD RUSH!</div>
       <!-- 4px Top Edge Turbo Progress Line -->
       <div class="turbo-edge-wrap" id="turbo-edge-wrap">
         <div class="turbo-edge-fill" id="turbo-edge-fill"></div>
@@ -2139,6 +2398,14 @@
           <button type="button" class="hud-pause-btn btn-press" id="btn-pause" aria-label="Pause">⏸</button>
         </div>
       </div>
+
+      <!-- Step 4: Challenge Bar (?beat=&who=) — compact, below the slim HUD -->
+      <div class="challenge-bar" id="challenge-bar" aria-live="polite">
+        <div class="challenge-label" id="challenge-label">🎯 Joshua 64,280점 도전</div>
+        <div class="challenge-track"><div class="challenge-fill" id="challenge-fill"></div></div>
+      </div>
+      <!-- Step 4: Challenge Broken Popup -->
+      <div id="challenge-win" aria-hidden="true">👑 Joshua 기록 격파!</div>
 
       <!-- Stage -->
       <div class="stage" id="stage">
@@ -2218,10 +2485,15 @@
 
         <div class="stats-grid" id="go-stats"></div>
 
-        <div class="btn-row three">
-          <button type="button" class="btn-action btn-press" id="btn-go-again">↻ <span data-i18n="runAgain">다시 하기</span></button>
-          <button type="button" class="btn-action card btn-press" id="btn-go-card">📸 <span data-i18n="scoreCard">점수 카드</span></button>
-          <button type="button" class="btn-action secondary btn-press" id="btn-go-home" data-i18n="home">처음 화면</button>
+        <div class="btn-stack">
+          <div class="btn-row">
+            <button type="button" class="btn-action btn-press" id="btn-go-again">↻ <span data-i18n="runAgain">다시 하기</span></button>
+            <button type="button" class="btn-action sky btn-press" id="btn-go-challenge">⚔️ <span data-i18n="challengeCopy">도전장 링크</span></button>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn-action card btn-press" id="btn-go-card">📸 <span data-i18n="scoreCard">점수 카드</span></button>
+            <button type="button" class="btn-action secondary btn-press" id="btn-go-home" data-i18n="home">처음 화면</button>
+          </div>
         </div>
       </div>
     </div>
@@ -2243,10 +2515,15 @@
 
         <div class="stats-grid" id="suc-stats"></div>
 
-        <div class="btn-row three">
-          <button type="button" class="btn-action btn-press" id="btn-suc-again">↻ <span data-i18n="runAgain">다시 하기</span></button>
-          <button type="button" class="btn-action card btn-press" id="btn-suc-card">📸 <span data-i18n="scoreCard">점수 카드</span></button>
-          <button type="button" class="btn-action yellow btn-press" id="btn-suc-home" data-i18n="changeTarget">목표 변경</button>
+        <div class="btn-stack">
+          <div class="btn-row">
+            <button type="button" class="btn-action btn-press" id="btn-suc-again">↻ <span data-i18n="runAgain">다시 하기</span></button>
+            <button type="button" class="btn-action sky btn-press" id="btn-suc-challenge">⚔️ <span data-i18n="challengeCopy">도전장 링크</span></button>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn-action card btn-press" id="btn-suc-card">📸 <span data-i18n="scoreCard">점수 카드</span></button>
+            <button type="button" class="btn-action yellow btn-press" id="btn-suc-home" data-i18n="changeTarget">목표 변경</button>
+          </div>
         </div>
       </div>
     </div>
@@ -2288,6 +2565,7 @@
       </div>
     </div>
 
+    <div id="jr-toast" role="status" aria-live="polite"></div>
     <div class="confetti-layer" id="confetti-layer"></div>
   </div>
 
@@ -2323,7 +2601,7 @@
           clearName: '통과',
           crashName: '충돌',
           gameOverShort: '게임 오버',
-          turboLine: '⚡ 게이지가 가득 차면 터보 발동! 점수 2배!',
+          turboLine: '⚡ 터보 중엔 무적 돌진(SMASH +200)! 급강하로 밟기(STOMP +300)! 게이지 가득 차면 점수 2배!',
           targetLabel: '목표 레벨',
           endless: '끝없이',
           descEndless: '레벨은 15초마다 1씩 올라가며, 끝이 없어요.',
@@ -2333,6 +2611,11 @@
           play: '시작',
           jumpBtn: '점프',
           fastFallBtn: '급강하',
+          quickGo: 'GO!',
+          challengeLabel: (who, beat) => `🎯 ${who} ${beat}점 도전`,
+          challengeWin: (who) => `👑 ${who} 기록 격파!`,
+          challengeCopy: '도전장 링크',
+          challengeCopied: '⚔️ 도전장 링크 복사됨!',
           scoreCard: '점수 카드',
           cardGameOver: '게임 오버',
           cardTargetClear: '목표 달성!',
@@ -2396,7 +2679,7 @@
           clearName: 'Clear',
           crashName: 'Crash',
           gameOverShort: 'GAME OVER',
-          turboLine: '⚡ Fill the meter for TURBO! DOUBLE POINTS!',
+          turboLine: '⚡ TURBO Smash (+200)! Fast-fall Stomp (+300)! Full gauge = double points!',
           targetLabel: 'Target level',
           endless: 'Endless',
           descEndless: 'LEVEL rises by 1 every 15 seconds, with no maximum.',
@@ -2406,6 +2689,11 @@
           play: 'PLAY',
           jumpBtn: 'JUMP',
           fastFallBtn: 'DIVE',
+          quickGo: 'GO!',
+          challengeLabel: (who, beat) => `🎯 Chase ${who} · ${beat}`,
+          challengeWin: (who) => `👑 Beat ${who}'s record!`,
+          challengeCopy: 'Challenge Link',
+          challengeCopied: '⚔️ Challenge link copied!',
           scoreCard: 'Score Card',
           cardGameOver: 'GAME OVER',
           cardTargetClear: 'TARGET CLEAR!',
@@ -2472,6 +2760,15 @@
         hearts: 3,
         maxHearts: 3,
         nearMissCount: 0,
+        stompCount: 0,
+        smashCount: 0,
+        goldRushCount: 0,
+        goldRushActive: false,
+        biome: 'dawn',
+        challengeActive: false,
+        challengeBeat: 0,
+        challengeWho: '',
+        challengeBroken: false,
         shieldActive: false,
         magnetTimer: 0,
         lastRun: null,
@@ -2565,7 +2862,18 @@
         magnet: () => { playTone(523.25, 1046.5, 0.11, 'sine', 0.12); playTone(784, 1568, 0.14, 'triangle', 0.12, 0.08); },
         shield: () => { playTone(659.25, 987.77, 0.1, 'triangle', 0.13); playTone(987.77, 1318.5, 0.15, 'sine', 0.13, 0.07); },
         shieldBreak: () => { playTone(987.77, 329.63, 0.16, 'triangle', 0.15); },
-        fastFall: () => { playTone(760, 240, 0.1, 'sine', 0.09); }
+        fastFall: () => { playTone(760, 240, 0.1, 'sine', 0.09); },
+        // Step 1 — Stomp / Smash impact sounds
+        stomp: () => { playTone(340, 150, 0.09, 'square', 0.16); playTone(520, 900, 0.1, 'triangle', 0.13, 0.02); },
+        smash: () => { playTone(190, 60, 0.14, 'sawtooth', 0.16); playTone(720, 1500, 0.08, 'square', 0.1, 0.02); },
+        // Step 3/4 — Gold Rush & Challenge broken jingles
+        goldRush: () => {
+          [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => playTone(f, f * 1.05, 0.14, 'triangle', 0.15, i * 0.055));
+        },
+        challengeBreak: () => {
+          [659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093.0].forEach((f, i) => playTone(f, f * 1.03, 0.2, 'triangle', 0.18, i * 0.07));
+          playTone(1567.98, 2093.0, 0.4, 'sine', 0.16, 0.44);
+        }
       };
 
       // ================= WEB AUDIO BGM (8-bar synth loop, zero external files) =================
@@ -2742,6 +3050,14 @@
       const runnerShieldEl = $('runner-shield');
       const fastfallWrap = $('fastfall-wrap');
       const fastfallPad = $('btn-fastfall');
+      const speedLinesEl = $('speed-lines');
+      const challengeBar = $('challenge-bar');
+      const challengeLabel = $('challenge-label');
+      const challengeFill = $('challenge-fill');
+      const challengeWin = $('challenge-win');
+      const goldRushBanner = $('gold-rush-banner');
+      const goldRushGlow = $('gold-rush-glow');
+      const jrToast = $('jr-toast');
 
       const wpLayerA = $('wp-layer-a');
       const wpLayerB = $('wp-layer-b');
@@ -2798,6 +3114,17 @@
         } catch {
           GameState.wallpapers = [];
         }
+
+        // Step 4 — Challenge link (?beat=64280&who=Joshua)
+        const urlParams = new URLSearchParams(window.location.search);
+        const beatRaw = (urlParams.get('beat') || '').replace(/[^0-9]/g, '');
+        const beatNum = beatRaw ? parseInt(beatRaw, 10) : NaN;
+        if (Number.isFinite(beatNum) && beatNum > 0) {
+          GameState.challengeActive = true;
+          GameState.challengeBeat = beatNum;
+          const whoRaw = (urlParams.get('who') || '').trim().slice(0, 16);
+          GameState.challengeWho = whoRaw || (GameState.lang === 'ko' ? '도전자' : 'Rival');
+        }
       }
 
       // ================= UI SYNC =================
@@ -2824,6 +3151,100 @@
         applyRunnerNameUI();
         updateHudLevel();
         renderWallpaperGrid();
+        applyChallengeUI();
+      }
+
+      // ================= STEP 3: STAGE BIOME (dawn → sunset → neon → cosmos) =================
+      const BIOMES = ['dawn', 'sunset', 'neon', 'cosmos'];
+      function setBiome(level) {
+        const idx = Math.min(BIOMES.length - 1, Math.max(0, (level || 1) - 1));
+        const biome = BIOMES[idx];
+        GameState.biome = biome;
+        document.documentElement.setAttribute('data-biome', biome);
+      }
+
+      // ================= STEP 4: CHALLENGE (beat / who) =================
+      function applyChallengeUI() {
+        if (!challengeBar) return;
+        challengeBar.classList.toggle('active', !!GameState.challengeActive);
+        if (!GameState.challengeActive) return;
+        const t = I18N[GameState.lang];
+        challengeLabel.textContent = t.challengeLabel(GameState.challengeWho, GameState.challengeBeat.toLocaleString());
+        challengeWin.textContent = t.challengeWin(GameState.challengeWho);
+        challengeBar.classList.toggle('broken', !!GameState.challengeBroken);
+        updateChallengeBar();
+      }
+
+      function updateChallengeBar() {
+        if (!GameState.challengeActive || !challengeFill) return;
+        const pct = Math.max(0, Math.min(100, (GameState.score / GameState.challengeBeat) * 100));
+        challengeFill.style.width = pct.toFixed(1) + '%';
+      }
+
+      function triggerChallengeBroken() {
+        const t = I18N[GameState.lang];
+        if (challengeWin) {
+          challengeWin.textContent = t.challengeWin(GameState.challengeWho);
+          challengeWin.classList.add('show');
+        }
+        if (challengeBar) challengeBar.classList.add('broken');
+        SFX.challengeBreak();
+        const rx = getRunnerX();
+        const cy = getGroundY() - RUNNER_H - runnerY - 26;
+        spawnSparkBurst(rx - 12, cy, '#ffdd46');
+        spawnSparkBurst(rx + 14, cy - 14, '#ff6b9a');
+        spawnSparkBurst(rx, cy - 30, '#75f94c');
+        showFloatPop(rx, cy - 10, '👑 RECORD BREAK!', '#ffdd46');
+        if (triggerChallengeBroken._timer) clearTimeout(triggerChallengeBroken._timer);
+        triggerChallengeBroken._timer = setTimeout(() => {
+          if (challengeWin) challengeWin.classList.remove('show');
+        }, 2600);
+      }
+
+      function buildChallengeUrl(score) {
+        const raw = (GameState.runnerName || 'Joshua').trim() || 'Joshua';
+        const url = new URL(window.location.href);
+        url.search = '';
+        url.hash = '';
+        url.searchParams.set('beat', String(Math.max(0, Math.round(score))));
+        url.searchParams.set('who', raw);
+        return url.toString();
+      }
+
+      function showToast(msg) {
+        if (!jrToast) return;
+        jrToast.textContent = msg;
+        jrToast.classList.add('show');
+        if (showToast._t) clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => jrToast.classList.remove('show'), 2200);
+      }
+
+      async function copyChallengeLink() {
+        SFX.click();
+        const score = (GameState.lastRun && typeof GameState.lastRun.score === 'number') ? GameState.lastRun.score : GameState.score;
+        const link = buildChallengeUrl(score);
+        const t = I18N[GameState.lang];
+        let ok = false;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(link);
+            ok = true;
+          }
+        } catch { ok = false; }
+        if (!ok) {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = link;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            ok = document.execCommand('copy');
+            ta.remove();
+          } catch { ok = false; }
+        }
+        showToast(ok ? t.challengeCopied : link);
       }
 
       function applyRunnerNameUI() {
@@ -3038,6 +3459,13 @@
       let entities = []; // { id, kind, x, y, w, h, el, passed, collected }
       let spawnTimer = 0;
       let itemTimer = 0;
+      // Step 3 — Gold Rush state (4.5s bonus rush starting 10.5s into each level)
+      const GOLD_RUSH_START = 10.5;
+      const GOLD_RUSH_DURATION = 4.5;
+      let goldRushActive = false;
+      let goldRushDoneForLevel = false;
+      let goldRushTimer = 0;
+      let goldRushSpawnTimer = 0;
       let rafId = null;
       let lastTime = 0;
       let countdownTimerId = null;
@@ -3325,6 +3753,13 @@
 
       function updateHudScore() {
         hudScore.textContent = GameState.score.toLocaleString();
+        if (GameState.challengeActive) {
+          updateChallengeBar();
+          if (!GameState.challengeBroken && GameState.score > GameState.challengeBeat) {
+            GameState.challengeBroken = true;
+            triggerChallengeBroken();
+          }
+        }
       }
 
       function updateTurboLine() {
@@ -3426,6 +3861,8 @@
           passed: false,
           minGap: Infinity
         });
+        // Step 2 — pair each ground obstacle with a jump-guide coin parabola
+        if (!aerial && !goldRushActive) spawnGuideArc(entities[entities.length - 1]);
       }
 
       function spawnPowerup() {
@@ -3509,49 +3946,77 @@
         });
       }
 
+      // Step 2 — Coin 'Rhythm Guide' spawner: clean 5-token arcs (jump-guide / double-jump / zigzag)
+      // Jump-guide parabola paired with a ground obstacle (spawned together with the obstacle)
+      function spawnGuideArc(obsEnt) {
+        const top = obsEnt.y + obsEnt.h;
+        const peak = Math.min(146, top + 64);
+        const arc = [Math.min(146, top + 30), Math.min(150, top + 52), peak, Math.min(150, top + 52), Math.min(146, top + 30)];
+        const offsets = [-64, -32, 0, 32, 64];
+        for (let i = 0; i < 5; i++) {
+          addTokenEntity(obsEnt.x + offsets[i], arc[i], i === 2);
+        }
+      }
+
+      function spawnGoldRushLine() {
+        const startX = stageMetrics.w + 44;
+        // All Gold Rush lines float above running reach (height >= 58) so they must be jumped for
+        const bases = [58, 90, 122];
+        const base = bases[Math.floor(Math.random() * bases.length)];
+        for (let i = 0; i < 5; i++) {
+          const h = Math.min(164, base + (i % 2 === 0 ? 0 : 14));
+          addTokenEntity(startX + i * 30, h, i === 2 || i === 4);
+        }
+      }
+
       function spawnCollectible() {
         const startX = stageMetrics.w + 40;
-        const pattern = Math.floor(Math.random() * 7);
+        const pattern = Math.floor(Math.random() * 3);
 
         if (pattern === 0) {
-          // Jump arc: 7 tokens (coins + center & peak stars)
-          const heights = [20, 56, 90, 110, 90, 56, 20];
-          heights.forEach((h, i) => addTokenEntity(startX + i * 30, h, i === 3 || i === 1 || i === 5));
+          // Jump-guide parabola: 5 tokens, center star (all above running reach)
+          const arc = [56, 84, 106, 84, 56];
+          arc.forEach((h, i) => addTokenEntity(startX + i * 30, h, i === 2));
         } else if (pattern === 1) {
-          // Ground dash line: 8 tokens
-          for (let i = 0; i < 8; i++) {
-            addTokenEntity(startX + i * 28, 14, i === 3 || i === 7);
-          }
-        } else if (pattern === 2) {
-          // Sky / double-jump line: 7 tokens
-          const baseH = 92 + Math.random() * 24;
-          for (let i = 0; i < 7; i++) {
-            addTokenEntity(startX + i * 30, baseH, i % 2 === 1);
-          }
-        } else if (pattern === 3) {
-          // Rising & falling stair: 7 tokens
-          const heights = [18, 44, 72, 102, 126, 92, 54];
-          heights.forEach((h, i) => addTokenEntity(startX + i * 30, h, i === 4 || i === 6));
-        } else if (pattern === 4) {
-          // Double Rainbow Arc (ground + high arc simultaneously: 11 tokens)
-          for (let i = 0; i < 6; i++) {
-            addTokenEntity(startX + i * 30, 14, i === 5);
-          }
-          const arcH = [64, 96, 118, 96, 64];
-          arcH.forEach((h, i) => addTokenEntity(startX + 16 + i * 30, h, i === 2));
-        } else if (pattern === 5) {
-          // Sine Wave Ribbon: 9 tokens
-          for (let i = 0; i < 9; i++) {
-            const h = 58 + Math.sin(i * 0.85) * 44;
-            addTokenEntity(startX + i * 28, Math.round(h), i === 2 || i === 6);
-          }
+          // Air double-jump line: compact high arc around the 2nd-jump apex
+          const line = [104, 130, 148, 130, 104];
+          line.forEach((h, i) => addTokenEntity(startX + i * 28, h, i === 2));
         } else {
-          // Star Shower / Jackpot 2-tier: 10 tokens
-          for (let i = 0; i < 5; i++) {
-            addTokenEntity(startX + i * 30, 22 + i * 14, i === 4);
-            addTokenEntity(startX + i * 30 + 14, 98 - i * 10, i === 0 || i === 2);
-          }
+          // Clean 5-token zigzag
+          const zig = [20, 58, 20, 58, 20];
+          zig.forEach((h, i) => addTokenEntity(startX + i * 30, h, i === 4));
         }
+      }
+
+      // Step 3 — Gold Rush events
+      function startGoldRush() {
+        goldRushActive = true;
+        goldRushDoneForLevel = true;
+        goldRushTimer = GOLD_RUSH_DURATION;
+        goldRushSpawnTimer = 0.05;
+        GameState.goldRushCount += 1;
+        GameState.goldRushActive = true;
+        if (goldRushBanner) {
+          goldRushBanner.classList.remove('active');
+          void goldRushBanner.offsetWidth;
+          goldRushBanner.classList.add('active');
+        }
+        if (goldRushGlow) goldRushGlow.classList.add('active');
+        SFX.goldRush();
+        if (startGoldRush._t) clearTimeout(startGoldRush._t);
+        startGoldRush._t = setTimeout(() => {
+          if (goldRushBanner) goldRushBanner.classList.remove('active');
+        }, 2000);
+      }
+
+      function endGoldRush() {
+        if (!goldRushActive) return;
+        goldRushActive = false;
+        goldRushTimer = 0;
+        GameState.goldRushActive = false;
+        if (startGoldRush._t) { clearTimeout(startGoldRush._t); startGoldRush._t = null; }
+        if (goldRushBanner) goldRushBanner.classList.remove('active');
+        if (goldRushGlow) goldRushGlow.classList.remove('active');
       }
 
       function clearEntities() {
@@ -3646,6 +4111,8 @@
         runnerEl.classList.toggle('hurt', hurt);
         runnerEl.classList.toggle('air', air);
         if (feverNeonEl) feverNeonEl.classList.toggle('active', fever);
+        const speedOn = playing && (GameState.turboActive || GameState.combo >= 8);
+        if (speedLinesEl) speedLinesEl.classList.toggle('active', speedOn);
         if (fastfallWrap) fastfallWrap.classList.toggle('air', playing && runnerY > 1);
         const emoji = hurt ? '😵' : air ? '😮' : '';
         if (runnerEmojiEl && runnerEmojiEl.textContent !== emoji) runnerEmojiEl.textContent = emoji;
@@ -3705,6 +4172,60 @@
         return false;
       }
 
+      // ================= STEP 1: STOMP / SMASH =================
+      function launchObstacleAway(ent, dx, dy, rotDeg, ms) {
+        const el = ent.el;
+        const groundY = getGroundY();
+        const x0 = ent.x - ent.w * 0.5;
+        const y0 = groundY - ent.y - ent.h;
+        if (el && el.animate) {
+          try {
+            el.animate([
+              { transform: `translate3d(${x0.toFixed(1)}px, ${y0.toFixed(1)}px, 0) rotate(0deg) scale(1)`, opacity: 1 },
+              { transform: `translate3d(${(x0 + dx).toFixed(1)}px, ${(y0 + dy).toFixed(1)}px, 0) rotate(${rotDeg}deg) scale(0.55)`, opacity: 0 }
+            ], { duration: ms, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)', fill: 'forwards' });
+          } catch { /* ignore */ }
+        }
+        setTimeout(() => { releaseObstacle(ent); }, ms + 20);
+      }
+
+      // Stomp: descending onto the obstacle top (top 16px band) crushes it and bounces back up
+      function triggerStomp(ent, groundY, rx) {
+        GameState.stompCount += 1;
+        GameState.score += 300;
+        GameState.combo += 1;
+        if (GameState.combo > GameState.bestCombo) GameState.bestCombo = GameState.combo;
+        addTurbo(18);
+        runnerVy = 540;
+        jumpsUsed = 1; // one more double jump available after the bounce
+        fastFallActive = false;
+        landShakeTimer = 0.12;
+        SFX.stomp();
+        const cx = ent.x;
+        const cy = groundY - ent.y - ent.h * 0.5;
+        spawnSparkBurst(cx, cy, '#FFDD46');
+        spawnSparkBurst(cx, groundY - ent.y - ent.h, '#75F94C');
+        showFloatPop(cx, groundY - ent.y - ent.h - 12, 'STOMP! +300', '#FFDD46');
+        updateHudScore();
+        launchObstacleAway(ent, 70 + Math.random() * 40, -120, 320, 280);
+      }
+
+      // Smash: during Turbo, obstacles are smashed on contact with no heart/shield loss
+      function triggerSmash(ent, groundY, rx) {
+        GameState.smashCount += 1;
+        GameState.score += 200;
+        addTurbo(10);
+        addScreenShake();
+        SFX.smash();
+        const cx = ent.x;
+        const cy = groundY - ent.y - ent.h * 0.5;
+        spawnSparkBurst(cx, cy, '#FF6B6B');
+        spawnSparkBurst(cx, groundY - ent.y - ent.h, '#FFDD46');
+        showFloatPop(cx, groundY - ent.y - ent.h - 12, 'SMASH! +200', '#FF9F43');
+        updateHudScore();
+        launchObstacleAway(ent, 150, -90, 380, 300);
+      }
+
       // ================= GAME LIFECYCLE =================
       function resetRunState() {
         syncStageMetrics();
@@ -3722,6 +4243,11 @@
         GameState.distance = 0;
         GameState.hearts = GameState.maxHearts;
         GameState.nearMissCount = 0;
+        GameState.stompCount = 0;
+        GameState.smashCount = 0;
+        GameState.goldRushCount = 0;
+        GameState.goldRushActive = false;
+        GameState.challengeBroken = false;
         GameState.shieldActive = false;
         GameState.magnetTimer = 0;
         GameState.lastRun = null;
@@ -3737,9 +4263,19 @@
         powerupTimer = 9 + Math.random() * 2;
         swipeStart = null;
         spawnTimer = 0.65;
-        itemTimer = 0.25;
+        itemTimer = 0.4;
         coinStreak = 0;
         lastCollectTime = 0;
+
+        // Step 3/4 reset: end any rush, clear banners, restore dawn biome & challenge bar
+        endGoldRush();
+        goldRushDoneForLevel = false;
+        goldRushTimer = 0;
+        goldRushSpawnTimer = 0;
+        if (challengeWin) challengeWin.classList.remove('show');
+        if (challengeBar) challengeBar.classList.remove('broken');
+        if (speedLinesEl) speedLinesEl.classList.remove('active');
+        setBiome(1);
 
         clearEntities();
         updateHudScore();
@@ -3747,6 +4283,7 @@
         updateHudHearts();
         updateShieldUI();
         updateTurboLine();
+        applyChallengeUI();
         comboPopEl.classList.remove('show');
         renderRunner(0);
         updateRunnerVisuals();
@@ -3763,14 +4300,35 @@
         syncBgm();
       }
 
-      function startRun() {
-        if (countdownTimerId) clearInterval(countdownTimerId);
+      function startRun(quick = false) {
+        if (countdownTimerId) { clearInterval(countdownTimerId); clearTimeout(countdownTimerId); countdownTimerId = null; }
         if (rafId) cancelAnimationFrame(rafId);
 
         showScreen('countdown');
         syncStageMetrics();
         resetRunState();
         updateStageWallpaper(1, true);
+
+        // Step 4 — 0.5s instant restart: 'GO!' then run (only from game over / success "다시 하기")
+        if (quick) {
+          const tq = I18N[GameState.lang];
+          countdownOverlay.classList.add('active');
+          countdownNum.textContent = tq.quickGo || 'GO!';
+          countdownNum.style.animation = 'none';
+          void countdownNum.offsetWidth;
+          countdownNum.style.animation = '';
+          SFX.go();
+          countdownTimerId = setTimeout(() => {
+            countdownTimerId = null;
+            countdownOverlay.classList.remove('active');
+            GameState.screen = 'playing';
+            lastTime = performance.now();
+            updateRunnerVisuals();
+            syncBgm();
+            rafId = requestAnimationFrame(gameLoop);
+          }, 500);
+          return;
+        }
 
         const steps = GameState.lang === 'ko' ? ['3', '2', '1', '출발!'] : ['3', '2', '1', 'RUN!'];
         let idx = 0;
@@ -3823,6 +4381,7 @@
 
       function triggerGameOver() {
         if (rafId) cancelAnimationFrame(rafId);
+        endGoldRush();
         SFX.crash();
         landShakeTimer = 0.35;
 
@@ -3922,6 +4481,7 @@
 
       function triggerSuccess() {
         if (rafId) cancelAnimationFrame(rafId);
+        endGoldRush();
         SFX.fanfare();
         spawnConfetti();
 
@@ -3978,7 +4538,20 @@
             triggerSuccess();
             return;
           }
+          endGoldRush();
+          goldRushDoneForLevel = false;
+          setBiome(GameState.level);
           updateStageWallpaper(GameState.level, false);
+        }
+
+        // Step 3 — Gold Rush: 4.5s bonus rush right before the level completes (10.5s into the level)
+        const inLevelT = GameState.elapsedActive - (GameState.level - 1) * 15;
+        if (!goldRushActive && !goldRushDoneForLevel && inLevelT >= GOLD_RUSH_START) {
+          startGoldRush();
+        }
+        if (goldRushActive) {
+          goldRushTimer -= dt;
+          if (goldRushTimer <= 0) endGoldRush();
         }
 
         // Turbo timer
@@ -4003,6 +4576,7 @@
         groundStripes.style.transform = `translateX(${-stripeOffset}px)`;
 
         // Runner vertical physics
+        const rBotBeforeFall = runnerY + 3; // swept-stomp reference (feet before this frame's fall)
         if (runnerY > 0 || runnerVy !== 0) {
           runnerY += runnerVy * dt;
           runnerVy -= GRAVITY * dt;
@@ -4026,14 +4600,30 @@
         // Spawners
         spawnTimer -= dt;
         if (spawnTimer <= 0) {
-          spawnObstacle();
-          const minGap = Math.max(0.78, 1.45 - (GameState.level - 1) * 0.1);
-          spawnTimer = minGap + Math.random() * 0.72;
+          if (goldRushActive) {
+            // Obstacles briefly eased during Gold Rush
+            spawnTimer = 0.35;
+          } else {
+            spawnObstacle();
+            const minGap = Math.max(0.78, 1.45 - (GameState.level - 1) * 0.1);
+            spawnTimer = minGap + Math.random() * 0.72;
+          }
         }
-        itemTimer -= dt * (GameState.turboActive ? 1.35 : 1);
-        if (itemTimer <= 0) {
-          spawnCollectible();
-          itemTimer = 0.28 + Math.random() * 0.22;
+        if (goldRushActive) {
+          // Step 3 — concentrated star/coin lines during Gold Rush
+          goldRushSpawnTimer -= dt;
+          if (goldRushSpawnTimer <= 0) {
+            spawnGoldRushLine();
+            goldRushSpawnTimer = 0.42;
+          }
+          if (itemTimer < 0.45) itemTimer = 0.45;
+        } else {
+          itemTimer -= dt * (GameState.turboActive ? 1.15 : 1);
+          if (itemTimer <= 0) {
+            // Step 2 — rhythm-guide cadence: 0.68~1.05s (no more 0.28~0.50s coin barrage)
+            spawnCollectible();
+            itemTimer = 0.68 + Math.random() * 0.37;
+          }
         }
         powerupTimer -= dt;
         if (powerupTimer <= 0) {
@@ -4097,6 +4687,20 @@
               if (gap < ent.minGap) ent.minGap = gap;
             }
             if (overlap) {
+              // Step 1 — Stomp: descending onto the obstacle top (rBot >= eTop - 16, swept) crushes it
+              if (runnerVy < 0 && (rBot >= eTop - 16 || rBotBeforeFall >= eTop - 16)) {
+                ent.passed = true;
+                triggerStomp(ent, groundY, rx);
+                entities.splice(i, 1);
+                continue;
+              }
+              // Step 1 — Turbo Smash: invincible rush smashes obstacles without losing hearts/shield
+              if (GameState.turboActive) {
+                ent.passed = true;
+                triggerSmash(ent, groundY, rx);
+                entities.splice(i, 1);
+                continue;
+              }
               if (invulnTimer <= 0) {
                 ent.passed = true;
                 const over = handleObstacleHit();
@@ -4677,19 +5281,24 @@
         const goHome = () => {
           SFX.click();
           if (rafId) cancelAnimationFrame(rafId);
-          if (countdownTimerId) clearInterval(countdownTimerId);
+          if (countdownTimerId) { clearInterval(countdownTimerId); clearTimeout(countdownTimerId); countdownTimerId = null; }
+          endGoldRush();
           countdownOverlay.classList.remove('active');
           showScreen('start');
           updateStageWallpaper(1, true);
+          setBiome(1);
           applyLang();
         };
         $('btn-pause-home').onclick = goHome;
-        $('btn-go-again').onclick = () => { SFX.click(); startRun(); };
+        // Step 4 — 0.5s instant restart from game over / success
+        $('btn-go-again').onclick = () => { SFX.click(); startRun(true); };
         $('btn-go-home').onclick = goHome;
         $('btn-go-card').onclick = () => { shareScoreCard(); };
-        $('btn-suc-again').onclick = () => { SFX.click(); startRun(); };
+        $('btn-go-challenge').onclick = () => { copyChallengeLink(); };
+        $('btn-suc-again').onclick = () => { SFX.click(); startRun(true); };
         $('btn-suc-home').onclick = goHome;
         $('btn-suc-card').onclick = () => { shareScoreCard(); };
+        $('btn-suc-challenge').onclick = () => { copyChallengeLink(); };
 
         // Keyboard controls (Space, P, M, ArrowDown)
         window.addEventListener('keydown', (e) => {
@@ -4722,6 +5331,7 @@
       applyFaceUI();
       applyTargetUI();
       applyLang();
+      setBiome(1);
       updateHudHearts();
       updateShieldUI();
       updateRunnerVisuals();
