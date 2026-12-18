@@ -594,6 +594,40 @@
       border-radius: 999px;
       border: 2px solid #000;
     }
+    /* Compact 3 Hearts HUD */
+    .hud-hearts {
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+      padding: 3px 7px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 2px solid #000;
+      line-height: 1;
+    }
+    .hud-heart {
+      font-size: 15px;
+      line-height: 1;
+      color: #ff5470;
+      text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
+      transition: color 140ms ease, transform 140ms ease;
+      display: inline-block;
+    }
+    .hud-heart.lost {
+      color: rgba(255, 255, 255, 0.28);
+      text-shadow: none;
+      transform: scale(0.86);
+    }
+    .hud-hearts.hit {
+      animation: heartShake 0.3s ease;
+    }
+    @keyframes heartShake {
+      0% { transform: scale(1); }
+      25% { transform: translateX(-3px) scale(1.16); }
+      50% { transform: translateX(3px) scale(1.1); }
+      75% { transform: translateX(-2px) scale(1.05); }
+      100% { transform: scale(1); }
+    }
     .hud-pause-btn {
       width: 32px;
       height: 32px;
@@ -617,6 +651,30 @@
       height: 100%;
       overflow: hidden;
       z-index: 10;
+      touch-action: none;
+    }
+
+    /* Fever Neon Stage Border (Combo 8+ or Turbo) */
+    .fever-neon {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 33;
+      opacity: 0;
+      border: 3px solid rgba(255, 221, 70, 0.95);
+      box-shadow:
+        inset 0 0 18px rgba(255, 221, 70, 0.85),
+        inset 0 0 42px rgba(117, 249, 76, 0.55),
+        inset 0 0 70px rgba(83, 181, 249, 0.4);
+      transition: opacity 160ms ease;
+    }
+    .fever-neon.active {
+      opacity: 1;
+      animation: feverNeonPulse 0.5s ease-in-out infinite alternate;
+    }
+    @keyframes feverNeonPulse {
+      from { filter: hue-rotate(0deg) brightness(1); }
+      to { filter: hue-rotate(80deg) brightness(1.4); }
     }
     .ground-line {
       position: absolute;
@@ -733,6 +791,139 @@
     }
     .runner-leg.left { margin-left: -7px; }
     .runner-leg.right { margin-left: 1px; }
+
+    /* Runner state overlays: golden aura, shield ring, sunglasses, emoji, wind, invuln blink */
+    .runner-aura {
+      position: absolute;
+      left: 50%;
+      top: 14px;
+      width: 78px;
+      height: 78px;
+      margin-left: -39px;
+      margin-top: -39px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 221, 70, 0.85) 0%, rgba(255, 196, 0, 0.45) 42%, rgba(255, 196, 0, 0) 70%);
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0;
+      transform: scale(0.8);
+      transition: opacity 140ms ease, transform 140ms ease;
+    }
+    .runner.fever .runner-aura {
+      opacity: 1;
+      animation: runnerAuraPulse 0.5s ease-in-out infinite alternate;
+    }
+    @keyframes runnerAuraPulse {
+      from { transform: scale(0.92); opacity: 0.85; }
+      to { transform: scale(1.18); opacity: 1; }
+    }
+    .runner-shield {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 66px;
+      height: 66px;
+      margin-left: -33px;
+      margin-top: -33px;
+      border-radius: 50%;
+      border: 3px solid #2df0c8;
+      box-shadow: 0 0 12px rgba(45, 240, 200, 0.85), inset 0 0 10px rgba(83, 181, 249, 0.55);
+      background: radial-gradient(circle, rgba(45, 240, 200, 0) 55%, rgba(45, 240, 200, 0.18) 100%);
+      pointer-events: none;
+      z-index: 6;
+      opacity: 0;
+      transform: scale(0.75);
+      transition: opacity 140ms ease, transform 140ms ease;
+    }
+    .runner-shield.active {
+      opacity: 1;
+      transform: scale(1);
+      animation: shieldRingPulse 0.9s ease-in-out infinite alternate;
+    }
+    @keyframes shieldRingPulse {
+      from { box-shadow: 0 0 8px rgba(45, 240, 200, 0.7), inset 0 0 8px rgba(83, 181, 249, 0.45); }
+      to { box-shadow: 0 0 18px rgba(45, 240, 200, 1), inset 0 0 14px rgba(83, 181, 249, 0.7); }
+    }
+    .runner-sunglasses {
+      position: absolute;
+      left: 50%;
+      top: 1px;
+      width: 30px;
+      margin-left: -15px;
+      text-align: center;
+      font-size: 20px;
+      line-height: 1;
+      pointer-events: none;
+      z-index: 7;
+      opacity: 0;
+      transform: scale(0.6) rotate(-8deg);
+      transition: opacity 120ms ease, transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1);
+      filter: drop-shadow(1px 1px 0 #000);
+    }
+    .runner.fever .runner-sunglasses {
+      opacity: 1;
+      transform: scale(1) rotate(0deg);
+    }
+    .runner-emoji {
+      position: absolute;
+      right: -6px;
+      top: -8px;
+      font-size: 17px;
+      line-height: 1;
+      pointer-events: none;
+      z-index: 8;
+      opacity: 0;
+      transform: scale(0.7);
+      transition: opacity 110ms ease, transform 120ms ease;
+      filter: drop-shadow(1px 1px 0 #000);
+    }
+    .runner.air .runner-emoji,
+    .runner.hurt .runner-emoji {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .runner.fever .runner-face {
+      border-color: #ffd700;
+      box-shadow: 0 0 12px 3px rgba(255, 215, 0, 0.95), 2px 2px 0 #000;
+    }
+    .runner-wind {
+      position: absolute;
+      left: -16px;
+      top: 14px;
+      width: 14px;
+      height: 22px;
+      pointer-events: none;
+      z-index: 2;
+      opacity: 0;
+    }
+    .runner-wind::before,
+    .runner-wind::after {
+      content: "";
+      position: absolute;
+      right: 0;
+      height: 2.5px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.85);
+    }
+    .runner-wind::before { top: 2px; width: 12px; }
+    .runner-wind::after { top: 12px; width: 8px; }
+    .runner.air .runner-wind {
+      opacity: 1;
+      animation: windDash 0.32s linear infinite;
+    }
+    @keyframes windDash {
+      0% { transform: translate3d(6px, 0, 0); opacity: 0.2; }
+      60% { opacity: 1; }
+      100% { transform: translate3d(-8px, 0, 0); opacity: 0; }
+    }
+    .runner.hurt {
+      animation: invulnBlink 0.17s steps(2, end) infinite;
+    }
+    @keyframes invulnBlink {
+      0% { opacity: 1; }
+      50% { opacity: 0.35; }
+      100% { opacity: 1; }
+    }
 
     /* Combo Transient Pop near Runner */
     .combo-pop {
@@ -959,6 +1150,102 @@
       to { transform: scale(1.2); background: var(--red); }
     }
 
+    /* Drone (aerial obstacle, Level 2+) */
+    .obs-drone {
+      width: 38px;
+      height: 26px;
+    }
+    .obs-drone .dr-body {
+      position: absolute;
+      left: 8px;
+      top: 7px;
+      width: 22px;
+      height: 13px;
+      background: #5b6bd6;
+      border: 2.5px solid #000;
+      border-radius: 7px;
+      box-shadow: 2px 2px 0 #000;
+    }
+    .obs-drone .dr-eye {
+      position: absolute;
+      left: 16px;
+      top: 11px;
+      width: 6px;
+      height: 6px;
+      background: #ff3b30;
+      border: 1.5px solid #000;
+      border-radius: 50%;
+      animation: pulseSpark 0.35s infinite alternate;
+    }
+    .obs-drone .dr-rotor {
+      position: absolute;
+      top: 1px;
+      width: 16px;
+      height: 4px;
+      background: var(--yellow);
+      border: 2px solid #000;
+      border-radius: 4px;
+      animation: droneRotor 0.16s linear infinite alternate;
+    }
+    .obs-drone .dr-rotor.l { left: -2px; }
+    .obs-drone .dr-rotor.r { right: -2px; animation-delay: 0.08s; }
+    @keyframes droneRotor {
+      from { transform: scaleX(1); }
+      to { transform: scaleX(0.35); }
+    }
+
+    /* Bird (aerial obstacle, Level 2+) */
+    .obs-bird {
+      width: 36px;
+      height: 24px;
+    }
+    .obs-bird .bd-body {
+      position: absolute;
+      left: 8px;
+      top: 8px;
+      width: 21px;
+      height: 13px;
+      background: #7bd0ff;
+      border: 2.5px solid #000;
+      border-radius: 45% 55% 50% 55%;
+      box-shadow: 2px 2px 0 #000;
+    }
+    .obs-bird .bd-wing {
+      position: absolute;
+      left: 10px;
+      top: 0;
+      width: 15px;
+      height: 11px;
+      background: #ff9f43;
+      border: 2px solid #000;
+      border-radius: 70% 70% 30% 20%;
+      transform-origin: 70% 100%;
+      animation: birdFlap 0.24s ease-in-out infinite alternate;
+    }
+    @keyframes birdFlap {
+      from { transform: rotate(24deg) scaleY(1); }
+      to { transform: rotate(-16deg) scaleY(0.72); }
+    }
+    .obs-bird .bd-beak {
+      position: absolute;
+      left: 1px;
+      top: 11px;
+      width: 0;
+      height: 0;
+      border-top: 4px solid transparent;
+      border-bottom: 4px solid transparent;
+      border-right: 7px solid var(--yellow);
+    }
+    .obs-bird .bd-eye {
+      position: absolute;
+      left: 12px;
+      top: 11px;
+      width: 4px;
+      height: 4px;
+      background: #000;
+      border-radius: 50%;
+    }
+
     /* Collectibles */
     .item-coin {
       position: absolute;
@@ -1001,6 +1288,37 @@
     @keyframes starSpin {
       from { transform: rotate(-10deg) scale(0.95); }
       to { transform: rotate(10deg) scale(1.08); }
+    }
+
+    /* Powerups: Magnet & Shield (pooled) */
+    .item-powerup {
+      position: absolute;
+      left: 0;
+      top: 0;
+      z-index: 8;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 2.5px solid #000;
+      box-shadow: 2.5px 2.5px 0 #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      line-height: 1;
+      will-change: transform;
+    }
+    .item-powerup.pu-magnet {
+      background: radial-gradient(circle at 32% 28%, #e6f7ff 0%, #53b5f9 70%);
+      animation: powerupBounce 0.7s ease-in-out infinite alternate;
+    }
+    .item-powerup.pu-shield {
+      background: radial-gradient(circle at 32% 28%, #eafff9 0%, #2df0c8 70%);
+      animation: powerupBounce 0.7s 0.2s ease-in-out infinite alternate;
+    }
+    @keyframes powerupBounce {
+      from { filter: brightness(1); }
+      to { filter: brightness(1.22); }
     }
 
     /* Countdown Overlay */
@@ -1123,6 +1441,43 @@
       100% { transform: scale(2.35); opacity: 0; }
     }
 
+    /* Left-Bottom Thumb Fast Fall Button */
+    .fastfall-wrap {
+      position: absolute;
+      left: max(18px, env(safe-area-inset-left));
+      bottom: max(22px, env(safe-area-inset-bottom));
+      z-index: 28;
+      pointer-events: none;
+      opacity: 0.72;
+      transition: opacity 140ms ease;
+    }
+    .fastfall-wrap.air { opacity: 1; }
+    .fastfall-pad {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      border: 3px solid #000;
+      background: radial-gradient(circle at 32% 28%, #dff6ff 0%, #53b5f9 55%, #2f6fd6 100%);
+      box-shadow: 0 0 10px rgba(83, 181, 249, 0.55), 3px 3px 0 #000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      color: #000;
+      cursor: pointer;
+      pointer-events: auto;
+      padding: 0;
+      transition: transform 80ms ease, box-shadow 140ms ease, filter 120ms ease;
+    }
+    .fastfall-pad.glow {
+      transform: translate(2px, 2px) scale(0.92);
+      filter: brightness(1.18);
+      box-shadow: 0 0 16px #fff, 0 0 28px #53b5f9, 1.5px 1.5px 0 #000;
+    }
+    .fastfall-arrow { font-size: 17px; line-height: 1; font-weight: 900; }
+    .fastfall-label { font-size: 9.5px; line-height: 1; font-weight: 900; letter-spacing: 0.2px; }
+
     /* ================= OVERLAYS (PAUSE / GAME OVER / SUCCESS / MODALS) ================= */
     .overlay {
       position: absolute;
@@ -1243,6 +1598,11 @@
     .btn-action.secondary { background: #ffffff; }
     .btn-action.sky { background: var(--sky); }
     .btn-action.yellow { background: var(--yellow); }
+    .btn-action.card {
+      background: linear-gradient(135deg, #FFDD46 0%, #FF9F68 55%, #FF6B9A 100%);
+    }
+    .btn-row.three { gap: 6px; }
+    .btn-row.three .btn-action { flex: 1 1 96px; padding: 10px 6px; font-size: 13px; }
 
     /* Celebration Face, Sunburst, Fireworks & Mega Confetti */
     #success-overlay .overlay-card {
@@ -1592,6 +1952,18 @@
         max-width: 540px;
       }
 
+      /* Fast Fall pad shrinks in short landscape */
+      .fastfall-wrap {
+        left: max(12px, env(safe-area-inset-left));
+        bottom: max(12px, env(safe-area-inset-bottom));
+      }
+      .fastfall-pad {
+        width: 46px;
+        height: 46px;
+      }
+      .fastfall-arrow { font-size: 14px; }
+      .fastfall-label { font-size: 8px; }
+
       /* Celebration Overlay (Target Clear): 2-column hero + stats/actions */
       #success-overlay .overlay-card {
         max-width: 620px;
@@ -1750,6 +2122,7 @@
 
     <!-- ================= PLAY SCREEN ================= -->
     <section class="screen" id="play-screen">
+      <div class="fever-neon" id="fever-neon" aria-hidden="true"></div>
       <!-- 4px Top Edge Turbo Progress Line -->
       <div class="turbo-edge-wrap" id="turbo-edge-wrap">
         <div class="turbo-edge-fill" id="turbo-edge-fill"></div>
@@ -1759,6 +2132,9 @@
       <div class="hud-bar">
         <div class="hud-score" id="hud-score">0</div>
         <div class="hud-right">
+          <div class="hud-hearts" id="hud-hearts" aria-label="Lives">
+            <span class="hud-heart">♥</span><span class="hud-heart">♥</span><span class="hud-heart">♥</span>
+          </div>
           <div class="hud-level" id="hud-level">레벨 1</div>
           <button type="button" class="hud-pause-btn btn-press" id="btn-pause" aria-label="Pause">⏸</button>
         </div>
@@ -1773,9 +2149,14 @@
 
         <div class="runner-shadow" id="runner-shadow"></div>
         <div class="runner" id="runner">
+          <div class="runner-aura" id="runner-aura" aria-hidden="true"></div>
           <div class="runner-head-wrap" id="runner-head-wrap">
             <img class="runner-face" id="runner-face-img" src="./assets/joshua-face.webp" alt="Runner" />
           </div>
+          <div class="runner-emoji" id="runner-emoji" aria-hidden="true">😮</div>
+          <div class="runner-sunglasses" id="runner-sunglasses" aria-hidden="true">😎</div>
+          <div class="runner-shield" id="runner-shield" aria-hidden="true"></div>
+          <div class="runner-wind" id="runner-wind" aria-hidden="true"></div>
           <div class="runner-body"></div>
           <div class="runner-arm" id="runner-arm"></div>
           <div class="runner-leg left" id="runner-leg-l"></div>
@@ -1792,6 +2173,14 @@
           <button type="button" class="jump-pad" id="btn-jump-pad" aria-label="Jump">
             <span class="jump-pad-arrow">▲</span>
             <span class="jump-pad-label" data-i18n="jumpBtn">점프</span>
+          </button>
+        </div>
+
+        <!-- Left-Bottom Thumb Fast Fall Button -->
+        <div class="fastfall-wrap" id="fastfall-wrap">
+          <button type="button" class="fastfall-pad" id="btn-fastfall" aria-label="Fast fall">
+            <span class="fastfall-arrow">▼</span>
+            <span class="fastfall-label" data-i18n="fastFallBtn">급강하</span>
           </button>
         </div>
       </div>
@@ -1829,8 +2218,9 @@
 
         <div class="stats-grid" id="go-stats"></div>
 
-        <div class="btn-row">
+        <div class="btn-row three">
           <button type="button" class="btn-action btn-press" id="btn-go-again">↻ <span data-i18n="runAgain">다시 하기</span></button>
+          <button type="button" class="btn-action card btn-press" id="btn-go-card">📸 <span data-i18n="scoreCard">점수 카드</span></button>
           <button type="button" class="btn-action secondary btn-press" id="btn-go-home" data-i18n="home">처음 화면</button>
         </div>
       </div>
@@ -1853,8 +2243,9 @@
 
         <div class="stats-grid" id="suc-stats"></div>
 
-        <div class="btn-row">
+        <div class="btn-row three">
           <button type="button" class="btn-action btn-press" id="btn-suc-again">↻ <span data-i18n="runAgain">다시 하기</span></button>
+          <button type="button" class="btn-action card btn-press" id="btn-suc-card">📸 <span data-i18n="scoreCard">점수 카드</span></button>
           <button type="button" class="btn-action yellow btn-press" id="btn-suc-home" data-i18n="changeTarget">목표 변경</button>
         </div>
       </div>
@@ -1941,6 +2332,20 @@
           wallpapersCount: (n) => `배경 ${n}장`,
           play: '시작',
           jumpBtn: '점프',
+          fastFallBtn: '급강하',
+          scoreCard: '점수 카드',
+          cardGameOver: '게임 오버',
+          cardTargetClear: '목표 달성!',
+          cardScoreLabel: '최종 점수',
+          cardLevel: '레벨',
+          cardCombo: '최고 콤보',
+          cardNearMiss: '니어 미스',
+          cardTauntOver: '😎 이 정도는 워밍업! 너도 도전해 봐!',
+          cardTauntClear: '🔥 완벽 클리어! 나를 이길 자, 나와라! 🔥',
+          scoreShareCta: '너도 도전해 봐! 😎',
+          magnetPop: '🧲 자석 6초!',
+          shieldPop: '🛡️ 쉴드 장착!',
+          shieldBreakPop: '🛡️ 쉴드 방어!',
           tapToJump: '탭해서 점프하세요',
           pauseTitle: '일시정지',
           resume: '계속하기',
@@ -2000,6 +2405,20 @@
           wallpapersCount: (n) => `${n} wallpaper${n > 1 ? 's' : ''}`,
           play: 'PLAY',
           jumpBtn: 'JUMP',
+          fastFallBtn: 'DIVE',
+          scoreCard: 'Score Card',
+          cardGameOver: 'GAME OVER',
+          cardTargetClear: 'TARGET CLEAR!',
+          cardScoreLabel: 'FINAL SCORE',
+          cardLevel: 'LEVEL',
+          cardCombo: 'BEST COMBO',
+          cardNearMiss: 'NEAR MISS',
+          cardTauntOver: '😎 Just warming up! Think you can beat me?',
+          cardTauntClear: '🔥 Flawless clear! Who dares to challenge me? 🔥',
+          scoreShareCta: 'Think you can beat me? 😎',
+          magnetPop: '🧲 MAGNET 6s!',
+          shieldPop: '🛡️ SHIELD ON!',
+          shieldBreakPop: '🛡️ SHIELD BLOCK!',
           tapToJump: 'Tap to jump',
           pauseTitle: 'PAUSE',
           resume: 'RESUME',
@@ -2050,6 +2469,12 @@
         stars: 0,
         bestCombo: 1,
         combo: 1,
+        hearts: 3,
+        maxHearts: 3,
+        nearMissCount: 0,
+        shieldActive: false,
+        magnetTimer: 0,
+        lastRun: null,
         turbo: 0,
         turboActive: false,
         turboTimer: 0,
@@ -2134,8 +2559,154 @@
             playTone(180, 55, 0.16, 'sawtooth', 0.12, d);
             playTone(1400, 2400, 0.14, 'sine', 0.1, d + 0.04);
           });
-        }
+        },
+        hit: () => { playTone(230, 68, 0.16, 'square', 0.17); playTone(150, 55, 0.24, 'sawtooth', 0.13, 0.03); },
+        nearMiss: () => { playTone(1318.5, 1975.5, 0.07, 'sine', 0.13); playTone(1975.5, 2637.0, 0.12, 'triangle', 0.13, 0.05); },
+        magnet: () => { playTone(523.25, 1046.5, 0.11, 'sine', 0.12); playTone(784, 1568, 0.14, 'triangle', 0.12, 0.08); },
+        shield: () => { playTone(659.25, 987.77, 0.1, 'triangle', 0.13); playTone(987.77, 1318.5, 0.15, 'sine', 0.13, 0.07); },
+        shieldBreak: () => { playTone(987.77, 329.63, 0.16, 'triangle', 0.15); },
+        fastFall: () => { playTone(760, 240, 0.1, 'sine', 0.09); }
       };
+
+      // ================= WEB AUDIO BGM (8-bar synth loop, zero external files) =================
+      const BGM_BASE_BPM = 128;
+      const BGM_TURBO_BPM = 164;
+      const BGM_STEPS = 64; // 8 bars x 8 eighth-notes
+      // Cheerful C-major loop (MIDI note numbers, 0 = rest)
+      const BGM_LEAD_MIDI = [
+        76, 79, 84, 79, 76, 79, 84, 79,
+        74, 77, 81, 77, 74, 77, 81, 77,
+        72, 76, 79, 76, 72, 76, 79, 76,
+        74, 79, 83, 79, 74, 79, 83, 79,
+        84, 81, 79, 76, 79, 81, 84, 88,
+        81, 77, 74, 77, 81, 84, 81, 77,
+        79, 76, 72, 76, 79, 83, 79, 76,
+        74, 79, 83, 86, 83, 79, 74, 0
+      ];
+      const BGM_BASS_MIDI = [
+        48, 0, 48, 0, 55, 0, 48, 0,
+        50, 0, 50, 0, 57, 0, 50, 0,
+        52, 0, 52, 0, 59, 0, 52, 0,
+        50, 0, 50, 0, 55, 0, 50, 0,
+        48, 0, 48, 0, 55, 0, 48, 0,
+        53, 0, 53, 0, 57, 0, 53, 0,
+        55, 0, 55, 0, 59, 0, 55, 0,
+        50, 0, 50, 0, 57, 0, 50, 0
+      ];
+      const BGM = { timerId: null, running: false, nextTime: 0, step: 0, gain: null };
+
+      function midiToFreq(m) {
+        return 440 * Math.pow(2, (m - 69) / 12);
+      }
+
+      function bgmScheduleStep(step, time, stepDur, transpose) {
+        if (!audioCtx || !BGM.gain) return;
+        const lead = BGM_LEAD_MIDI[step % BGM_STEPS];
+        if (lead) {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(midiToFreq(lead + transpose), time);
+          g.gain.setValueAtTime(0.0001, time);
+          g.gain.exponentialRampToValueAtTime(0.1, time + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.0001, time + stepDur * 0.92);
+          osc.connect(g);
+          g.connect(BGM.gain);
+          osc.start(time);
+          osc.stop(time + stepDur);
+        }
+        const bass = BGM_BASS_MIDI[step % BGM_STEPS];
+        if (bass) {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(midiToFreq(bass + transpose - 12), time);
+          g.gain.setValueAtTime(0.0001, time);
+          g.gain.exponentialRampToValueAtTime(0.055, time + 0.018);
+          g.gain.exponentialRampToValueAtTime(0.0001, time + stepDur * 0.8);
+          osc.connect(g);
+          g.connect(BGM.gain);
+          osc.start(time);
+          osc.stop(time + stepDur);
+        }
+        // soft hi-hat tick every eighth note, accent on off-beats
+        const tick = audioCtx.createOscillator();
+        const tg = audioCtx.createGain();
+        tick.type = 'square';
+        tick.frequency.setValueAtTime(step % 2 === 1 ? 1760 : 1320, time);
+        const tickVol = step % 2 === 1 ? 0.016 : 0.009;
+        tg.gain.setValueAtTime(tickVol, time);
+        tg.gain.exponentialRampToValueAtTime(0.0001, time + 0.03);
+        tick.connect(tg);
+        tg.connect(BGM.gain);
+        tick.start(time);
+        tick.stop(time + 0.04);
+      }
+
+      function bgmTick() {
+        if (!BGM.running || !audioCtx || !BGM.gain) return;
+        try {
+          const bpm = GameState.turboActive ? BGM_TURBO_BPM : BGM_BASE_BPM;
+          const stepDur = 60 / bpm / 2;
+          const transpose = GameState.turboActive ? 5 : 0;
+          if (BGM.nextTime < audioCtx.currentTime - 0.25) {
+            BGM.nextTime = audioCtx.currentTime + 0.05;
+          }
+          const ahead = audioCtx.currentTime + 0.14;
+          let guard = 0;
+          while (BGM.nextTime < ahead && guard < 8) {
+            bgmScheduleStep(BGM.step, BGM.nextTime, stepDur, transpose);
+            BGM.step = (BGM.step + 1) % BGM_STEPS;
+            BGM.nextTime += stepDur;
+            guard += 1;
+          }
+        } catch { /* keep silent on audio quirks */ }
+      }
+
+      function bgmStart() {
+        if (BGM.running) return;
+        if (GameState.muted || GameState.screen !== 'playing') return;
+        ensureAudio();
+        if (!audioCtx) return;
+        if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') {
+          audioCtx.resume().catch(() => {});
+        }
+        try {
+          const g = audioCtx.createGain();
+          g.gain.setValueAtTime(0.55, audioCtx.currentTime);
+          g.connect(audioCtx.destination);
+          BGM.gain = g;
+        } catch { return; }
+        BGM.running = true;
+        BGM.step = 0;
+        BGM.nextTime = audioCtx.currentTime + 0.06;
+        BGM.timerId = setInterval(bgmTick, 30);
+        bgmTick();
+      }
+
+      function bgmStop() {
+        if (BGM.timerId) {
+          clearInterval(BGM.timerId);
+          BGM.timerId = null;
+        }
+        BGM.running = false;
+        const g = BGM.gain;
+        BGM.gain = null;
+        if (g && audioCtx) {
+          try {
+            const now = audioCtx.currentTime;
+            g.gain.cancelScheduledValues(now);
+            g.gain.setValueAtTime(g.gain.value, now);
+            g.gain.linearRampToValueAtTime(0, now + 0.03);
+          } catch { /* ignore */ }
+          setTimeout(() => { try { g.disconnect(); } catch { /* ignore */ } }, 90);
+        }
+      }
+
+      function syncBgm() {
+        if (GameState.screen === 'playing' && !GameState.muted) bgmStart();
+        else bgmStop();
+      }
 
       // ================= DOM REFS =================
       const $ = (id) => document.getElementById(id);
@@ -2164,6 +2735,13 @@
       const comboPopEl = $('combo-pop');
       const entitiesLayer = $('entities-layer');
       const groundStripes = $('ground-stripes');
+      const hudHearts = $('hud-hearts');
+      const heartEls = hudHearts ? Array.from(hudHearts.querySelectorAll('.hud-heart')) : [];
+      const feverNeonEl = $('fever-neon');
+      const runnerEmojiEl = $('runner-emoji');
+      const runnerShieldEl = $('runner-shield');
+      const fastfallWrap = $('fastfall-wrap');
+      const fastfallPad = $('btn-fastfall');
 
       const wpLayerA = $('wp-layer-a');
       const wpLayerB = $('wp-layer-b');
@@ -2451,6 +3029,11 @@
       let bobPhase = 0;
       let landShakeTimer = 0;
       let stripeOffset = 0;
+      let invulnTimer = 0;      // post-hit / shield-break invulnerability (1.1s)
+      let fastFallActive = false; // true between fast-fall input and landing spark
+      let magnetTimer = 0;       // remaining magnet duration (6s)
+      let powerupTimer = 9;      // next powerup spawn countdown (9~13s)
+      let swipeStart = null;     // swipe-down gesture tracker
 
       let entities = []; // { id, kind, x, y, w, h, el, passed, collected }
       let spawnTimer = 0;
@@ -2483,7 +3066,7 @@
         const groundY = stageMetrics.groundY;
         for (let i = 0; i < entities.length; i++) {
           const ent = entities[i];
-          const top = ent.type === 'obs' ? groundY - ent.h : groundY - ent.y - ent.h;
+          const top = groundY - (ent.y || 0) - ent.h;
           ent.el.style.transform = `translate3d(${(ent.x - ent.w * 0.5).toFixed(1)}px, ${top.toFixed(1)}px, 0)`;
         }
         if (GameState.screen === 'playing' || GameState.screen === 'paused' || GameState.screen === 'countdown') {
@@ -2509,7 +3092,7 @@
       // ================= OBJECT POOLS (Step 1~4) =================
       // Sized from real play peaks (portrait 390×844 and landscape 844×390 dense token waves)
       // so pools never exhaust during normal play; acquire* still expands safely if ever needed.
-      const POOL_SIZES = { coin: 96, star: 40, obsPerKind: 4, spark: 96, pop: 32 };
+      const POOL_SIZES = { coin: 96, star: 40, obsPerKind: 4, powerupPerKind: 3, spark: 96, pop: 32 };
       const FX_TIMING = { pop: 620, popRelease: 630, spark: 380, sparkRelease: 390 };
       const OBS_DEFS = {
         squirrel: { cls: 'obs-squirrel', w: 34, h: 28, html: '<div class="sq-tail"></div><div class="sq-ear"></div><div class="sq-body"></div><div class="sq-eye"></div>' },
@@ -2517,7 +3100,13 @@
         crate: { cls: 'obs-crate', w: 34, h: 34, html: '' },
         tallCrate: { cls: 'obs-tall-crate', w: 34, h: 54, html: '' },
         barrier: { cls: 'obs-barrier', w: 44, h: 36, html: '<div class="bar-leg1"></div><div class="bar-leg2"></div><div class="bar-top"></div>' },
-        bomb: { cls: 'obs-bomb', w: 32, h: 34, html: '<div class="bomb-spark"></div><div class="bomb-ball"></div>' }
+        bomb: { cls: 'obs-bomb', w: 32, h: 34, html: '<div class="bomb-spark"></div><div class="bomb-ball"></div>' },
+        drone: { cls: 'obs-drone', w: 38, h: 26, html: '<div class="dr-body"></div><div class="dr-eye"></div><div class="dr-rotor l"></div><div class="dr-rotor r"></div>' },
+        bird: { cls: 'obs-bird', w: 36, h: 24, html: '<div class="bd-wing"></div><div class="bd-body"></div><div class="bd-beak"></div><div class="bd-eye"></div>' }
+      };
+      const POWERUP_DEFS = {
+        magnet: { cls: 'pu-magnet', emoji: '🧲', w: 32, h: 32 },
+        shield: { cls: 'pu-shield', emoji: '🛡️', w: 32, h: 32 }
       };
       const pools = {
         coin: { free: [], all: [] },
@@ -2530,7 +3119,13 @@
           crate: { free: [], all: [] },
           tallCrate: { free: [], all: [] },
           barrier: { free: [], all: [] },
-          bomb: { free: [], all: [] }
+          bomb: { free: [], all: [] },
+          drone: { free: [], all: [] },
+          bird: { free: [], all: [] }
+        },
+        powerup: {
+          magnet: { free: [], all: [] },
+          shield: { free: [], all: [] }
         }
       };
       const activeEffects = []; // active spark/pop entries, each with expiry + release timer
@@ -2597,8 +3192,43 @@
         Object.keys(OBS_DEFS).forEach((kind) => {
           for (let i = 0; i < POOL_SIZES.obsPerKind; i++) createObstacleEntry(kind);
         });
+        Object.keys(POWERUP_DEFS).forEach((kind) => {
+          for (let i = 0; i < POOL_SIZES.powerupPerKind; i++) createPowerupEntry(kind);
+        });
         for (let i = 0; i < POOL_SIZES.spark; i++) createEffectEntry('spark');
         for (let i = 0; i < POOL_SIZES.pop; i++) createEffectEntry('pop');
+      }
+
+      function createPowerupEntry(kind) {
+        const def = POWERUP_DEFS[kind];
+        const pool = pools.powerup[kind];
+        const el = document.createElement('div');
+        el.className = 'item-powerup ' + def.cls;
+        el.textContent = def.emoji;
+        el.style.display = 'none';
+        entitiesLayer.appendChild(el);
+        const entry = { el, kind, w: def.w, h: def.h };
+        pool.all.push(entry);
+        pool.free.push(entry);
+        return entry;
+      }
+
+      function acquirePowerup(kind) {
+        const pool = pools.powerup[kind];
+        if (pool.free.length === 0) {
+          for (let i = 0; i < 2; i++) createPowerupEntry(kind);
+        }
+        const entry = pool.free.pop();
+        entry.el.style.display = '';
+        return entry;
+      }
+
+      function releasePowerup(ent) {
+        if (!ent || !ent.entry) return;
+        const entry = ent.entry;
+        hidePoolEl(entry.el);
+        pools.powerup[entry.kind].free.push(entry);
+        ent.entry = null;
       }
 
       function acquireToken(isStar) {
@@ -2748,7 +3378,7 @@
 
       function spawnObstacle() {
         const kinds = ['squirrel', 'cone', 'crate'];
-        if (GameState.level >= 2) kinds.push('barrier', 'bomb');
+        if (GameState.level >= 2) kinds.push('barrier', 'bomb', 'drone', 'bird');
         if (GameState.level >= 3) kinds.push('tallCrate');
 
         const kind = kinds[Math.floor(Math.random() * kinds.length)];
@@ -2756,14 +3386,28 @@
         const { el, w, h } = entry;
         const startX = stageMetrics.w + 60;
         const groundY = getGroundY();
+        // Aerial obstacles (Level 2+) hover 76~100px above the ground: run under, dive under, or leap over
+        const aerial = kind === 'drone' || kind === 'bird';
+        const airY = aerial ? 76 + Math.random() * 24 : 0;
 
-        el.style.transform = `translate3d(${(startX - w * 0.5).toFixed(1)}px, ${(groundY - h).toFixed(1)}px, 0)`;
+        el.style.transform = `translate3d(${(startX - w * 0.5).toFixed(1)}px, ${(groundY - airY - h).toFixed(1)}px, 0)`;
 
         // Keep existing collectibles clear of this obstacle so it is never hidden
         for (const ent of entities) {
-          if (ent.type === 'obs' || ent.collected) continue;
+          if (ent.type === 'obs' || ent.type === 'powerup' || ent.collected) continue;
           if (ent.x >= startX - w * 0.5 - 40 && ent.x <= startX + w * 0.5 + 40) {
-            if (ent.y < h + 30) {
+            if (aerial) {
+              const tokTop = ent.y + ent.h;
+              if (tokTop > airY - 8 && ent.y < airY + h + 8) {
+                const lifted = airY + h + 30;
+                if (lifted <= 170) {
+                  ent.y = lifted;
+                } else if (ent.y > 12) {
+                  ent.y = Math.max(8, airY - ent.h - 22);
+                }
+                ent.el.style.transform = `translate3d(${(ent.x - ent.w * 0.5).toFixed(1)}px, ${(groundY - ent.y - ent.h).toFixed(1)}px, 0)`;
+              }
+            } else if (ent.y < h + 30) {
               ent.y = h + 38;
               ent.el.style.transform = `translate3d(${(ent.x - ent.w * 0.5).toFixed(1)}px, ${(groundY - ent.y - ent.h).toFixed(1)}px, 0)`;
             }
@@ -2774,13 +3418,34 @@
           type: 'obs',
           kind,
           x: startX,
-          y: 0, // height above ground
+          y: airY, // bottom edge height above ground
           w,
           h,
           el,
           entry,
-          passed: false
+          passed: false,
+          minGap: Infinity
         });
+      }
+
+      function spawnPowerup() {
+        const kind = Math.random() < 0.5 ? 'magnet' : 'shield';
+        const pool = pools.powerup[kind];
+        if (!pool || pool.free.length === 0) return;
+        const entry = acquirePowerup(kind);
+        const { el, w, h } = entry;
+        const startX = stageMetrics.w + 50;
+        const groundY = getGroundY();
+        let y = 14 + Math.random() * 28; // 14~42px: reachable while running
+        for (const ent of entities) {
+          if (ent.type === 'obs' && Math.abs(ent.x - startX) < 70) {
+            if (ent.y > 0) y = Math.min(y, Math.max(6, ent.y - h - 18));
+            else y = Math.max(y, ent.h + 40);
+          }
+        }
+        y = Math.max(8, Math.min(140, y));
+        el.style.transform = `translate3d(${(startX - w * 0.5).toFixed(1)}px, ${(groundY - y - h).toFixed(1)}px, 0)`;
+        entities.push({ type: 'powerup', kind, x: startX, y, w, h, el, entry });
       }
 
       function spawnSparkBurst(x, y, color) {
@@ -2810,10 +3475,18 @@
       function addTokenEntity(x, heightAboveGround, isStar) {
         const groundY = getGroundY();
         let safeY = heightAboveGround;
+        const tokH = isStar ? 28 : 24;
         for (const ent of entities) {
           if (ent.type !== 'obs') continue;
           if (x >= ent.x - ent.w * 0.5 - 42 && x <= ent.x + ent.w * 0.5 + 42) {
-            if (safeY < ent.h + 30) {
+            if (ent.y > 0) {
+              // Aerial obstacle: never let a token hide it
+              if (safeY + tokH > ent.y - 8 && safeY < ent.y + ent.h + 8) {
+                const above = ent.y + ent.h + 34;
+                if (above <= 170) safeY = above;
+                else return;
+              }
+            } else if (safeY < ent.h + 30) {
               safeY = Math.max(safeY, ent.h + 38);
             }
           }
@@ -2917,6 +3590,9 @@
             landShakeTimer -= dt;
             headDeg = Math.sin(bobPhase * 2.4) * 13;
           }
+          if (invulnTimer > 0) {
+            headDeg = Math.sin(bobPhase * 3.6) * 15;
+          }
           const bobY = runnerY === 0 ? Math.abs(Math.sin(bobPhase)) * -2.2 : 0;
           runnerHeadWrap.style.transform = `translateY(${bobY.toFixed(1)}px) rotate(${headDeg.toFixed(1)}deg)`;
         } else {
@@ -2933,12 +3609,100 @@
         if (runnerY <= 1) {
           runnerVy = JUMP_VEL;
           jumpsUsed = 1;
+          fastFallActive = false;
           SFX.jump();
         } else if (jumpsUsed < 2) {
           runnerVy = DOUBLE_JUMP_VEL;
           jumpsUsed = 2;
+          fastFallActive = false;
           SFX.doubleJump();
         }
+      }
+
+      // ================= STEP 1~3 HELPERS (hearts, fast fall, reactions, powerups) =================
+      function updateHudHearts(hitFlash) {
+        for (let i = 0; i < heartEls.length; i++) {
+          heartEls[i].classList.toggle('lost', i >= GameState.hearts);
+        }
+        if (hitFlash && hudHearts) {
+          hudHearts.classList.remove('hit');
+          void hudHearts.offsetWidth;
+          hudHearts.classList.add('hit');
+          if (updateHudHearts._t) clearTimeout(updateHudHearts._t);
+          updateHudHearts._t = setTimeout(() => hudHearts.classList.remove('hit'), 320);
+        }
+      }
+
+      function updateShieldUI() {
+        if (runnerShieldEl) runnerShieldEl.classList.toggle('active', !!GameState.shieldActive);
+      }
+
+      function updateRunnerVisuals() {
+        const playing = GameState.screen === 'playing';
+        const fever = playing && (GameState.turboActive || GameState.combo >= 8);
+        const hurt = playing && invulnTimer > 0;
+        const air = playing && !hurt && !fever && runnerY > 1;
+        runnerEl.classList.toggle('fever', fever);
+        runnerEl.classList.toggle('hurt', hurt);
+        runnerEl.classList.toggle('air', air);
+        if (feverNeonEl) feverNeonEl.classList.toggle('active', fever);
+        if (fastfallWrap) fastfallWrap.classList.toggle('air', playing && runnerY > 1);
+        const emoji = hurt ? '😵' : air ? '😮' : '';
+        if (runnerEmojiEl && runnerEmojiEl.textContent !== emoji) runnerEmojiEl.textContent = emoji;
+      }
+
+      function addScreenShake() {
+        if (!stageEl || !stageEl.animate) return;
+        try {
+          stageEl.animate([
+            { transform: 'translate3d(0, 0, 0)' },
+            { transform: 'translate3d(-6px, 3px, 0)' },
+            { transform: 'translate3d(5px, -3px, 0)' },
+            { transform: 'translate3d(-3px, 2px, 0)' },
+            { transform: 'translate3d(0, 0, 0)' }
+          ], { duration: 220, easing: 'ease-out' });
+        } catch { /* ignore */ }
+      }
+
+      function fastFallAction() {
+        if (GameState.screen !== 'playing') return;
+        if (runnerY <= 1) return;
+        runnerVy = Math.min(runnerVy, -980);
+        fastFallActive = true;
+        SFX.fastFall();
+        if (fastfallPad) {
+          fastfallPad.classList.add('glow');
+          if (fastFallAction._t) clearTimeout(fastFallAction._t);
+          fastFallAction._t = setTimeout(() => fastfallPad.classList.remove('glow'), 180);
+        }
+      }
+
+      function handleObstacleHit() {
+        const rx = getRunnerX();
+        const cy = getGroundY() - runnerY - RUNNER_H * 0.5;
+        const tNow = I18N[GameState.lang];
+        if (GameState.shieldActive) {
+          GameState.shieldActive = false;
+          updateShieldUI();
+          invulnTimer = 1.1;
+          SFX.shieldBreak();
+          addScreenShake();
+          spawnSparkBurst(rx, cy, '#2df0c8');
+          showFloatPop(rx, getGroundY() - RUNNER_H - runnerY - 12, tNow.shieldBreakPop, '#2df0c8');
+          return false;
+        }
+        GameState.hearts = Math.max(0, GameState.hearts - 1);
+        updateHudHearts(true);
+        addScreenShake();
+        if (GameState.hearts <= 0) {
+          SFX.hit();
+          triggerGameOver();
+          return true;
+        }
+        invulnTimer = 1.1;
+        SFX.hit();
+        spawnSparkBurst(rx, cy, '#e93323');
+        return false;
       }
 
       // ================= GAME LIFECYCLE =================
@@ -2956,12 +3720,22 @@
         GameState.turboTimer = 0;
         GameState.turboCount = 0;
         GameState.distance = 0;
+        GameState.hearts = GameState.maxHearts;
+        GameState.nearMissCount = 0;
+        GameState.shieldActive = false;
+        GameState.magnetTimer = 0;
+        GameState.lastRun = null;
 
         runnerY = 0;
         runnerVy = 0;
         jumpsUsed = 0;
         bobPhase = 0;
         landShakeTimer = 0;
+        invulnTimer = 0;
+        fastFallActive = false;
+        magnetTimer = 0;
+        powerupTimer = 9 + Math.random() * 2;
+        swipeStart = null;
         spawnTimer = 0.65;
         itemTimer = 0.25;
         coinStreak = 0;
@@ -2970,9 +3744,12 @@
         clearEntities();
         updateHudScore();
         updateHudLevel();
+        updateHudHearts();
+        updateShieldUI();
         updateTurboLine();
         comboPopEl.classList.remove('show');
         renderRunner(0);
+        updateRunnerVisuals();
       }
 
       function showScreen(name) {
@@ -2982,6 +3759,8 @@
         pauseOverlay.classList.toggle('active', name === 'paused');
         gameoverOverlay.classList.toggle('active', name === 'gameover');
         successOverlay.classList.toggle('active', name === 'success');
+        updateRunnerVisuals();
+        syncBgm();
       }
 
       function startRun() {
@@ -3017,6 +3796,8 @@
             countdownOverlay.classList.remove('active');
             GameState.screen = 'playing';
             lastTime = performance.now();
+            updateRunnerVisuals();
+            syncBgm();
             rafId = requestAnimationFrame(gameLoop);
           }
         }, 612); // ~2.45s total
@@ -3056,6 +3837,15 @@
         $('go-rank').textContent = t.ranks[rankIdx];
         $('go-score').textContent = GameState.score.toLocaleString();
         $('go-new-best').style.display = isNewBest ? 'inline-block' : 'none';
+
+        GameState.lastRun = {
+          mode: 'gameover',
+          score: GameState.score,
+          level: GameState.level,
+          bestCombo: GameState.bestCombo,
+          nearMissCount: GameState.nearMissCount,
+          isNewBest
+        };
 
         const missedPill = $('go-missed-pill');
         if (GameState.targetLevel !== 'endless') {
@@ -3143,6 +3933,14 @@
 
         renderStatsGrid('suc-stats');
         $('suc-new-best').style.display = isNewBest ? 'inline-block' : 'none';
+        GameState.lastRun = {
+          mode: 'success',
+          score: GameState.score,
+          level: GameState.level,
+          bestCombo: GameState.bestCombo,
+          nearMissCount: GameState.nearMissCount,
+          isNewBest
+        };
         const sucScoreEl = $('suc-score');
         sucScoreEl.classList.remove('pop-finish');
         showScreen('success');
@@ -3194,6 +3992,11 @@
           updateTurboLine();
         }
 
+        // Invulnerability blink (1.1s) & Magnet duration (6s)
+        if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
+        if (magnetTimer > 0) magnetTimer = Math.max(0, magnetTimer - dt);
+        GameState.magnetTimer = magnetTimer;
+
         const speed = getCurrentSpeed();
         GameState.distance += (speed * dt) / 28;
         stripeOffset = (stripeOffset + speed * dt) % 64;
@@ -3208,6 +4011,13 @@
             runnerVy = 0;
             jumpsUsed = 0;
             landShakeTimer = 0.16;
+            if (fastFallActive) {
+              // Fast fall landing sparks
+              fastFallActive = false;
+              const gx = getRunnerX();
+              spawnSparkBurst(gx, getGroundY() - 2, '#53b5f9');
+              spawnSparkBurst(gx + 9, getGroundY() - 2, '#ffdd46');
+            }
           }
         }
         renderRunner(dt);
@@ -3225,6 +4035,11 @@
           spawnCollectible();
           itemTimer = 0.28 + Math.random() * 0.22;
         }
+        powerupTimer -= dt;
+        if (powerupTimer <= 0) {
+          spawnPowerup();
+          powerupTimer = 9 + Math.random() * 4;
+        }
 
         // Runner hitbox (forgiving slightly inside visual bounds)
         const rx = getRunnerX();
@@ -3232,17 +4047,39 @@
         const rRight = rx + RUNNER_W * 0.34;
         const rBot = runnerY + 3;
         const rTop = runnerY + RUNNER_H - 6;
+        const visTop = runnerY + RUNNER_H;
+        const visBot = runnerY;
 
         const mult = GameState.turboActive ? 2 : 1;
         const groundY = getGroundY();
+        const tNow = I18N[GameState.lang];
+        const magnetOn = magnetTimer > 0;
 
         for (let i = entities.length - 1; i >= 0; i--) {
           const ent = entities[i];
-          ent.x -= speed * dt;
-          const entTop = ent.type === 'obs' ? groundY - ent.h : groundY - ent.y - ent.h;
+          let attracted = false;
+
+          // Magnet: pull uncollected coins & stars within 200px smoothly toward the runner
+          if (magnetOn && ent.type !== 'obs' && ent.type !== 'powerup' && !ent.collected) {
+            const tx = ent.x;
+            const ty = ent.y + ent.h * 0.5;
+            const ryC = runnerY + RUNNER_H * 0.5;
+            const dx = rx - tx;
+            const dy = ryC - ty;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist < 200) {
+              const f = Math.min(1, dt * (5 + (1 - dist / 200) * 10));
+              ent.x += dx * f;
+              ent.y = Math.max(0, ent.y + dy * f);
+              attracted = true;
+            }
+          }
+          if (!attracted) ent.x -= speed * dt;
+
+          const entTop = groundY - ent.y - ent.h;
           ent.el.style.transform = `translate3d(${(ent.x - ent.w * 0.5).toFixed(1)}px, ${entTop.toFixed(1)}px, 0)`;
 
-          const pad = ent.type === 'obs' ? 0 : 10;
+          const pad = ent.type === 'powerup' ? 12 : ent.type === 'obs' ? 0 : 10;
           const eLeft = ent.x - ent.w * (ent.type === 'obs' ? 0.42 : 0.72);
           const eRight = ent.x + ent.w * (ent.type === 'obs' ? 0.42 : 0.72);
           const eBot = ent.y - pad;
@@ -3251,9 +4088,21 @@
           const overlap = rRight > eLeft && rLeft < eRight && rTop > eBot && rBot < eTop;
 
           if (ent.type === 'obs') {
+            // Track the closest vertical gap while passing (for Near Miss, <= 22px)
+            if (!ent.passed && eRight > rLeft && eLeft < rRight) {
+              let gap;
+              if (visTop <= ent.y) gap = ent.y - visTop;
+              else if (visBot >= ent.y + ent.h) gap = visBot - (ent.y + ent.h);
+              else gap = 0;
+              if (gap < ent.minGap) ent.minGap = gap;
+            }
             if (overlap) {
-              triggerGameOver();
-              return;
+              if (invulnTimer <= 0) {
+                ent.passed = true;
+                const over = handleObstacleHit();
+                if (over) return;
+              }
+              continue;
             }
             if (!ent.passed && eRight < rLeft) {
               ent.passed = true;
@@ -3263,8 +4112,35 @@
               if (GameState.combo > GameState.bestCombo) GameState.bestCombo = GameState.combo;
               addTurbo(12);
               SFX.clear();
+              const isNearMiss = ent.minGap > 0 && ent.minGap <= 22 && invulnTimer <= 0;
+              if (isNearMiss) {
+                GameState.nearMissCount += 1;
+                GameState.score += 150;
+                addTurbo(18);
+                SFX.nearMiss();
+                showFloatPop(rx, groundY - RUNNER_H - runnerY - 16, 'NEAR MISS! +150', '#FFC400');
+              } else {
+                showFloatPop(rx, groundY - RUNNER_H - runnerY - 12, `+${pts}`, '#75F94C');
+              }
               updateHudScore();
-              showFloatPop(rx, groundY - RUNNER_H - runnerY - 12, `+${pts}`, '#75F94C');
+            }
+          } else if (ent.type === 'powerup') {
+            if (overlap) {
+              if (ent.kind === 'magnet') {
+                magnetTimer = 6.0;
+                GameState.magnetTimer = magnetTimer;
+                SFX.magnet();
+                showFloatPop(ent.x, groundY - ent.y - ent.h - 8, tNow.magnetPop, '#53b5f9');
+              } else {
+                GameState.shieldActive = true;
+                updateShieldUI();
+                SFX.shield();
+                showFloatPop(ent.x, groundY - ent.y - ent.h - 8, tNow.shieldPop, '#2df0c8');
+              }
+              spawnSparkBurst(ent.x, groundY - ent.y - ent.h * 0.5, ent.kind === 'magnet' ? '#53b5f9' : '#2df0c8');
+              releasePowerup(ent);
+              entities.splice(i, 1);
+              continue;
             }
           } else if (!ent.collected && overlap) {
             ent.collected = true;
@@ -3300,12 +4176,299 @@
 
           if (ent.x < -80) {
             if (ent.type === 'obs') releaseObstacle(ent);
+            else if (ent.type === 'powerup') releasePowerup(ent);
             else releaseToken(ent);
             entities.splice(i, 1);
           }
         }
 
+        updateRunnerVisuals();
         rafId = requestAnimationFrame(gameLoop);
+      }
+
+      // ================= STEP 4: FACE SCORE CARD (1080×1350 PNG SHARE) =================
+      function loadCardImage(src) {
+        return new Promise((resolve) => {
+          if (!src) { resolve(null); return; }
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = src;
+        });
+      }
+
+      function drawRoundRect(ctx, x, y, w, h, r) {
+        const rr = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rr, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rr);
+        ctx.arcTo(x + w, y + h, x, y + h, rr);
+        ctx.arcTo(x, y + h, x, y, rr);
+        ctx.arcTo(x, y, x + w, y, rr);
+        ctx.closePath();
+      }
+
+      function drawCardText(ctx, text, x, y, font, fill, stroke, lineWidth) {
+        ctx.font = font;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        if (stroke && lineWidth) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = lineWidth;
+          ctx.strokeText(text, x, y);
+        }
+        ctx.fillStyle = fill;
+        ctx.fillText(text, x, y);
+      }
+
+      async function buildScoreCardCanvas() {
+        const W = 1080, H = 1350;
+        const run = GameState.lastRun || {
+          mode: 'gameover',
+          score: GameState.score,
+          level: GameState.level,
+          bestCombo: GameState.bestCombo,
+          nearMissCount: GameState.nearMissCount,
+          isNewBest: false
+        };
+        const t = I18N[GameState.lang];
+        const rawName = (GameState.runnerName || 'Joshua').trim() || 'Joshua';
+        const titleName = /[a-zA-Z]/.test(rawName) ? rawName.toUpperCase() : rawName;
+
+        try {
+          if (document.fonts && document.fonts.load) {
+            await Promise.race([
+              Promise.all([
+                document.fonts.load('900 120px "Luckiest Guy"'),
+                document.fonts.load('900 44px "Noto Sans KR"'),
+                document.fonts.load('700 30px "Space Grotesk"')
+              ]),
+              new Promise((r) => setTimeout(r, 1200))
+            ]);
+          }
+        } catch { /* fall back to system fonts */ }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return canvas;
+
+        // 1) Background gradient + warm glow
+        const bg = ctx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, '#2a1e5c');
+        bg.addColorStop(0.55, '#231c52');
+        bg.addColorStop(1, '#10162f');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        const glow = ctx.createRadialGradient(W / 2, 545, 40, W / 2, 545, 560);
+        glow.addColorStop(0, 'rgba(255, 221, 70, 0.32)');
+        glow.addColorStop(0.6, 'rgba(83, 181, 249, 0.12)');
+        glow.addColorStop(1, 'rgba(83, 181, 249, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, W, H);
+
+        // Sunburst rays behind the face
+        ctx.save();
+        ctx.translate(W / 2, 545);
+        ctx.globalAlpha = 0.11;
+        for (let i = 0; i < 18; i++) {
+          ctx.rotate((Math.PI * 2) / 18);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(1200, -170);
+          ctx.lineTo(1200, 170);
+          ctx.closePath();
+          ctx.fillStyle = i % 2 === 0 ? '#ffdd46' : '#53b5f9';
+          ctx.fill();
+        }
+        ctx.restore();
+        ctx.globalAlpha = 1;
+
+        // Deterministic star field
+        let seed = 7 + (Math.abs(run.score) % 997);
+        const rnd = () => {
+          seed = (seed * 9301 + 49297) % 233280;
+          return seed / 233280;
+        };
+        for (let i = 0; i < 46; i++) {
+          const sx = rnd() * W;
+          const sy = rnd() * H;
+          const sr = 3 + rnd() * 6;
+          ctx.globalAlpha = 0.22 + rnd() * 0.55;
+          ctx.fillStyle = i % 4 === 0 ? '#ffdd46' : '#ffffff';
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // 2) Title + mode badge
+        drawCardText(ctx, `${titleName} RUN`, W / 2, 118, '900 104px "Luckiest Guy", "Noto Sans KR", sans-serif', '#FFDD46', '#000000', 14);
+
+        const modeText = run.mode === 'success' ? t.cardTargetClear : t.cardGameOver;
+        const modeBg = run.mode === 'success' ? '#75F94C' : '#FF6B6B';
+        ctx.font = '900 38px "Noto Sans KR", "Space Grotesk", sans-serif';
+        const modeW = Math.max(300, ctx.measureText(modeText).width + 84);
+        drawRoundRect(ctx, W / 2 - modeW / 2, 186, modeW, 70, 35);
+        ctx.fillStyle = modeBg;
+        ctx.fill();
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#000';
+        ctx.stroke();
+        drawCardText(ctx, modeText, W / 2, 223, '900 38px "Noto Sans KR", "Space Grotesk", sans-serif', '#000000', null, 0);
+
+        // 3) Face medallion (current runner face: custom jr_face_v1 or default asset)
+        const faceCx = W / 2;
+        const faceCy = 545;
+        const faceR = 168;
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+        ctx.shadowOffsetX = 12;
+        ctx.shadowOffsetY = 12;
+        ctx.beginPath();
+        ctx.arc(faceCx, faceCy, faceR + 20, 0, Math.PI * 2);
+        ctx.fillStyle = '#000000';
+        ctx.fill();
+        ctx.restore();
+
+        const ringGrad = ctx.createLinearGradient(faceCx - faceR, faceCy - faceR, faceCx + faceR, faceCy + faceR);
+        ringGrad.addColorStop(0, '#FFDD46');
+        ringGrad.addColorStop(0.5, '#75F94C');
+        ringGrad.addColorStop(1, '#53B5F9');
+        ctx.beginPath();
+        ctx.arc(faceCx, faceCy, faceR + 18, 0, Math.PI * 2);
+        ctx.fillStyle = ringGrad;
+        ctx.fill();
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = '#000';
+        ctx.stroke();
+
+        const faceImg = await loadCardImage(GameState.faceImage || DEFAULT_FACE);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(faceCx, faceCy, faceR, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        ctx.fillStyle = '#53B5F9';
+        ctx.fillRect(faceCx - faceR, faceCy - faceR, faceR * 2, faceR * 2);
+        if (faceImg && faceImg.width > 0 && faceImg.height > 0) {
+          const sz = Math.min(faceImg.width, faceImg.height);
+          const sx = (faceImg.width - sz) / 2;
+          ctx.drawImage(faceImg, sx, 0, sz, sz, faceCx - faceR, faceCy - faceR, faceR * 2, faceR * 2);
+        } else {
+          drawCardText(ctx, titleName.slice(0, 1), faceCx, faceCy + 10, '900 180px "Luckiest Guy", sans-serif', '#ffffff', '#000000', 14);
+        }
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(faceCx, faceCy, faceR, 0, Math.PI * 2);
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = '#000';
+        ctx.stroke();
+
+        // Runner name under face
+        drawCardText(ctx, rawName, W / 2, 780, '900 52px "Noto Sans KR", "Luckiest Guy", sans-serif', '#ffffff', '#000000', 10);
+
+        // 4) Final score
+        drawCardText(ctx, t.cardScoreLabel, W / 2, 846, '900 34px "Noto Sans KR", "Space Grotesk", sans-serif', '#FFDD46', '#000000', 7);
+        drawCardText(ctx, run.score.toLocaleString(), W / 2, 946, '900 158px "Luckiest Guy", "Noto Sans KR", sans-serif', '#ffffff', '#000000', 16);
+
+        if (run.isNewBest) {
+          drawCardText(ctx, t.newBest, W / 2, 1040, '900 32px "Noto Sans KR", sans-serif', '#FFC400', '#000000', 6);
+        }
+
+        // 5) Stat boxes: Level / Best Combo / Near Miss
+        const boxY = 1066;
+        const boxH = 102;
+        const boxW = 280;
+        const boxGap = 26;
+        const startX = W / 2 - (boxW * 3 + boxGap * 2) / 2;
+        const stats = [
+          { k: t.cardLevel, v: String(run.level), color: '#FFDD46' },
+          { k: t.cardCombo, v: '×' + run.bestCombo, color: '#75F94C' },
+          { k: t.cardNearMiss, v: String(run.nearMissCount), color: '#53B5F9' }
+        ];
+        stats.forEach((st, i) => {
+          const bx = startX + i * (boxW + boxGap);
+          drawRoundRect(ctx, bx, boxY, boxW, boxH, 22);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+          ctx.fill();
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = '#000000';
+          ctx.stroke();
+          drawCardText(ctx, st.k, bx + boxW / 2, boxY + 30, '900 24px "Noto Sans KR", "Space Grotesk", sans-serif', 'rgba(255,255,255,0.78)', null, 0);
+          drawCardText(ctx, st.v, bx + boxW / 2, boxY + 70, '900 44px "Luckiest Guy", "Noto Sans KR", sans-serif', st.color, '#000000', 8);
+        });
+
+        // 6) Taunt line + URL pill + date
+        const taunt = run.mode === 'success' ? t.cardTauntClear : t.cardTauntOver;
+        drawCardText(ctx, taunt, W / 2, 1216, '900 32px "Noto Sans KR", sans-serif', '#ffffff', '#000000', 7);
+
+        const url = 'githubjoshuapark.github.io/JoshuaRun';
+        const urlFont = '700 25px "Space Grotesk", sans-serif';
+        ctx.font = urlFont;
+        const uw = ctx.measureText(url).width + 56;
+        drawRoundRect(ctx, W / 2 - uw / 2, 1252, uw, 46, 23);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+        ctx.stroke();
+        drawCardText(ctx, url, W / 2, 1276, urlFont, '#ffffff', null, 0);
+
+        const d = new Date();
+        const dateStr = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+        ctx.globalAlpha = 0.6;
+        drawCardText(ctx, `JOSHUA RUN · ${dateStr}`, W / 2, 1326, '700 22px "Space Grotesk", sans-serif', '#ffffff', null, 0);
+        ctx.globalAlpha = 1;
+
+        return canvas;
+      }
+
+      let cardBusy = false;
+      async function shareScoreCard() {
+        if (cardBusy) return;
+        cardBusy = true;
+        try {
+          SFX.click();
+          const canvas = await buildScoreCardCanvas();
+          const blob = await new Promise((resolve) => {
+            try { canvas.toBlob(resolve, 'image/png'); } catch { resolve(null); }
+          });
+          if (!blob) return;
+          const run = GameState.lastRun || { score: GameState.score };
+          const safeName = ((GameState.runnerName || 'Joshua').trim() || 'Joshua').replace(/[^\w\-]+/g, '') || 'runner';
+          const filename = `joshua-run-scorecard-${safeName}-${run.score}.png`;
+          const file = new File([blob], filename, { type: 'image/png' });
+          const t = I18N[GameState.lang];
+          const shareText = `${t.cardScoreLabel} ${Number(run.score).toLocaleString()} · ${t.scoreShareCta}`;
+          let handled = false;
+          try {
+            if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+              await navigator.share({ files: [file], title: 'JOSHUA RUN', text: shareText });
+              handled = true;
+            }
+          } catch (err) {
+            if (err && err.name === 'AbortError') handled = true; // user closed the share sheet
+          }
+          if (!handled) {
+            // PNG download fallback
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => { try { URL.revokeObjectURL(url); } catch { /* ignore */ } }, 5000);
+          }
+        } catch {
+          // keep quiet if rendering or sharing is unavailable
+        } finally {
+          cardBusy = false;
+        }
       }
 
       // ================= EVENT WIRING =================
@@ -3460,10 +4623,33 @@
           jumpAction();
         });
 
-        // Play stage tap / pointerdown for instant jump
+        // Play stage tap / pointerdown for instant jump + swipe-down fast fall
         stageEl.addEventListener('pointerdown', (e) => {
           if (e.target.closest('button')) return;
+          if (GameState.screen === 'playing') {
+            swipeStart = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
+          }
           jumpAction();
+        });
+        window.addEventListener('pointermove', (e) => {
+          if (!swipeStart || e.pointerId !== swipeStart.id) return;
+          if (GameState.screen !== 'playing') { swipeStart = null; return; }
+          const dx = e.clientX - swipeStart.x;
+          const dy = e.clientY - swipeStart.y;
+          if (dy > 34 && dy > Math.abs(dx) * 1.2 && performance.now() - swipeStart.t < 700) {
+            swipeStart = null;
+            if (runnerY > 1) fastFallAction();
+          }
+        });
+        const clearSwipe = () => { swipeStart = null; };
+        window.addEventListener('pointerup', clearSwipe);
+        window.addEventListener('pointercancel', clearSwipe);
+
+        // Left-bottom fast fall button
+        $('btn-fastfall').addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          fastFallAction();
         });
 
         // Pause & Mute
@@ -3481,7 +4667,8 @@
           GameState.muted = !GameState.muted;
           localStorage.setItem(STORAGE.MUTED, String(GameState.muted));
           applyLang();
-          if (!GameState.muted) SFX.click();
+          if (!GameState.muted) { ensureAudio(); SFX.click(); }
+          syncBgm();
         }
         $('btn-pause').onclick = () => { SFX.click(); togglePause(); };
         $('btn-resume').onclick = () => { SFX.click(); togglePause(); };
@@ -3499,16 +4686,23 @@
         $('btn-pause-home').onclick = goHome;
         $('btn-go-again').onclick = () => { SFX.click(); startRun(); };
         $('btn-go-home').onclick = goHome;
+        $('btn-go-card').onclick = () => { shareScoreCard(); };
         $('btn-suc-again').onclick = () => { SFX.click(); startRun(); };
         $('btn-suc-home').onclick = goHome;
+        $('btn-suc-card').onclick = () => { shareScoreCard(); };
 
-        // Keyboard controls (Space, P, M)
+        // Keyboard controls (Space, P, M, ArrowDown)
         window.addEventListener('keydown', (e) => {
           if (e.code === 'Space') {
             if (GameState.screen === 'playing') {
               e.preventDefault();
               triggerJumpPadEffect();
               jumpAction();
+            }
+          } else if (e.code === 'ArrowDown' || e.key === 'ArrowDown') {
+            if (GameState.screen === 'playing') {
+              e.preventDefault();
+              fastFallAction();
             }
           } else if (e.key === 'p' || e.key === 'P') {
             if (GameState.screen === 'playing' || GameState.screen === 'paused') {
@@ -3528,6 +4722,9 @@
       applyFaceUI();
       applyTargetUI();
       applyLang();
+      updateHudHearts();
+      updateShieldUI();
+      updateRunnerVisuals();
       bindEvents();
     })();
   </script>
