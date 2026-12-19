@@ -1,50 +1,225 @@
-# AGENTS.md — Joshua Run 작업 지침서 (전역 + 특화 규칙)
+# AGENTS.md — Joshua Run 정본 지침서
 
-이 문서는 로컬 PC에서 `git clone` 후 LLM 코딩 에이전트가 즉시 연속 작업을 수행할 수 있도록 정리한 정본 지침서입니다.
+> 최종 확인: 2026-12-19 (KST) · 대상 저장소: `GithubJoshuaPark/JoshuaRun` (`main`, GitHub Pages 루트 배포) · 로컬 폴더 `JoshuaRun/`
+> 이 문서는 **사실의 정본(아키텍처 · 게임 상수·오브젝트 풀 · 2D↔3D · DOM · 저장소 키 · 명령)**이다.
+> "반드시 지킬 규칙"은 `.agents/rules/`, "단계별 실행 레시피"는 `.agents/skills/`에 있다. 같은 내용을 여기에 복붙하지 않는다.
 
----
+## 0. 읽는 순서 (처음 이 저장소를 연 에이전트)
 
-## 0. 전역규칙 최우선 항목 (절대 준수)
-
-1. **GitHub 원격 저장소 소유자 전용 메뉴 절대 접근 금지**: GitHub 원격 저장소의 `Settings`, `Environments`, `Secrets`, `Pages` 설정, `Collaborators`, `Branches` 보호 규칙 등 **소유자(Owner) 사용 메뉴는 절대 접근하지 않는다.** 배포·업로드는 `main` 브랜치 파일 업로드(`/upload/main`)와 공개 URL·raw 파일 확인만 수행하며, 저장소 설정 변경이 필요할 때는 직접 접근하지 않고 사용자에게 요청한다.
-
----
-
-## 1. 프로젝트 개요 & 현재 상태
-
-- **프로젝트명**: 《Joshua Run》 (`[PKL:PRJ:joshua-run]`)
-- **라이브 URL**: https://githubjoshuapark.github.io/JoshuaRun/
-- **GitHub 저장소**: `GithubJoshuaPark/JoshuaRun` (`main` 브랜치 · GitHub Pages 루트 배포)
-- **연동 대시보드**: `GithubJoshuaPark/pickle-prjs-dash-board` (`data/dashboard.json`)
-- **성격**: 사용자 얼굴 컷아웃(`assets/joshua-face.webp`)이 주인공으로 달리는 HTML5 Canvas/DOM 엔드리스 러너 게임
+1. 이 문서 전체.
+2. `.agents/rules/00-design-ui.md` — UI·디자인·게임 화면 불변식(2026-12-19 전역 원칙 포함).
+3. `.agents/rules/01-deploy-and-verify.md` — 배포·검증 절대 규칙(소유자 메뉴 금지 포함).
+4. 작업별 스킬:
+   - 게임 튜닝·스폰·풀링·2D↔3D·환경/날씨를 고친다 → `.agents/skills/game-tuning-and-pooling/SKILL.md`
+   - 화면·배포를 확인한다 → `.agents/skills/verify-mobile-390/SKILL.md`
+5. `CLAUDE.md`는 이 문서로 안내하는 연결 문서다.
 
 ---
 
-## 2. 전역규칙 (Global Rules)
+## 1. 프로젝트 개요 & 현재 상태 (2.0 → 3.0 → 4.0 리부트 반영)
 
-1. **단계적 원자적 개발**: 수정 전 원인 분석과 단계 표를 먼저 제시하고, 한 단계에 하나의 변경·검증을 진행합니다.
-2. **모바일(390×844) 및 가로 모드(`max-height: 500px`) 검증**: 세로(390×844)와 가로(`max-height: 500px`) 양쪽에서 설정·게임오버·축하 화면이 잘리지 않는지 확인합니다.
-3. **iOS Safari & PWA**: OG 메타태그, 홈 화면 아이콘(`180/192/512/32`), 더블 탭 확대 방지(`touch-action: manipulation`, `user-scalable=no`), 첫 사용자 제스처 `AudioContext.resume()` 재시도, `prefers-reduced-motion` 핵심 축하 연출 유지를 지킵니다.
-4. **대시보드 동기화 & 이중 검증**: 수정·배포 후 라이브 HTTP 200·원격 MD5 일치·콘솔 에러 0건을 확인하고 `pickle-prjs-dash-board/data/dashboard.json`을 최신화합니다.
+| 항목 | 값 |
+|---|---|
+| 이름 | 《Joshua Run》 (`JOSHUA RUN`) |
+| 식별자 키 | `[PKL:PRJ:joshua-run]` |
+| 라이브 URL | https://githubjoshuapark.github.io/JoshuaRun/ |
+| 저장소 | `GithubJoshuaPark/JoshuaRun` (`main`) |
+| 장르 | 얼굴 커스텀 엔드리스 러너. 2D 사이드 러너 ↔ **3D Z축 레이싱** 시점 전환, 좀비 추격, 파워업 6종, 이어하기, 환경 4종·날씨 4종 |
+| 타깃 | 모바일 세로 `390×844` 우선 + 가로 `844×390`(`@media (max-height: 500px) and (orientation: landscape), (max-height: 460px)`), 데스크톱 반응형. `manifest.orientation = portrait` |
+| 기술 스택 | **단일 `index.html`** (약 8,316줄 · 308.5 KB) 안에 마크업 + 인라인 CSS + Vanilla JS 게임 엔진 전부. 프레임워크·번들러·빌드·외부 오디오 파일 0 |
+| Service Worker | **없음** (`sw.js` 없음 — 오프라인 캐시 없음. docs의 한계 항목이 아직 유효) |
+| 사운드 | Web Audio API 실시간 합성(오실레이터 + 게인). 파일 0개. iOS Safari `AudioContext.resume()` 재시도 포함 |
+| 그래픽 | CSS/DOM 벡터 스티커 + `<canvas>` 2개(`#zrun-canvas` 3D Z축 레이싱, `#weather-canvas` 날씨 파티클) |
+| 기본 얼굴 | `assets/joshua-face.webp` (WebP 360×348 RGBA 컷아웃, `DEFAULT_FACE = './assets/joshua-face.webp'`) |
+| 개인정보 | 업로드한 얼굴·배경 사진은 서버로 전송하지 않고 `localStorage`에만 저장(화면 문구로 안내) |
+| 문서 | `docs/ARCHITECTURE_AND_UPGRADE.md`·`docs/COMMIT_HISTORY.md`는 **2026-12-11 1.0 시점 스냅샷**이다(현재 코드와 다름). 사실은 이 `AGENTS.md`와 실제 `index.html`이 정본 |
+
+### 1.1 게임 흐름 요약
+
+- **시작 화면(`#start-screen`)**: 상단 언어(`한`/`En`) · 최고 기록 · 타이틀 · 얼굴(바꾸기/되돌리기) · 러너 이름 · 목표 레벨 알약(`3 / 5 / 10 / 15 / 20 / 끝없이`) · 배경(월페이퍼) · 이어하기(`#btn-jr-resume`) · 시작(`#btn-start-play`).
+- **플레이 화면(`#play-screen`)**: HUD(점수·하트 3·레벨·일시정지), 챌린지 바, 터보 게이지, 2D 무대(`#stage`: 러너·`#entities-layer`·점프 패드·빠른 낙하) 또는 3D 무대(캔버스 + 좌/점프/우 `#zrun-controls`), 환경/날씨 오버레이, 골드 러시, 좀비 경고(`#zombie-warning`).
+- **오버레이**: 카운트다운(`#countdown-overlay`) · 일시정지(`#pause-overlay`) · 게임오버(`#gameover-overlay`: 부활 1회 `#btn-go-revive`, 다시 하기, 도전장, 카드 공유, 홈) · 목표 달성(`#success-overlay`: 우쭈쭈 축하·통계·다시/도전장/카드/홈).
+- **모달**: 월페이퍼 관리(`#wallpaper-modal`), 월페이퍼 권유(`#prompt-wp-modal`), 토스트(`#jr-toast`), 컨펀티(`#confetti-layer`).
+
+### 1.2 버전별 핵심 변화(코드 주석 기준)
+
+- **2.0 리부트**: 고정 DOM 오브젝트 풀링(플레이 중 `createElement` 0건), `ResizeObserver` 치수 캐시, `translate3d` 이동, 월페이퍼/터보/골드 러시 등.
+- **3.0**: 좀비 추격(뒤 4마리 `zombie-chaser` + 앞 워커 장애물), 하트 3, 파워업 6종(magnet·shield·boost·freeze·bomb·heart), 게임오버 부활(런당 1회), 자동 저장·이어하기(`jr_resume_v1`), 도전장 링크.
+- **4.0**: 5레벨 주기 **2D ↔ 3D Z축 레이싱** 시점 전환(목표 레벨 10 이상 또는 끝없이에서 활성), 환경 4종·날씨 4종, 바이옴 4종, 레인(0/1/2) 이동, 3D 캔버스 렌더링.
 
 ---
 
-## 3. 《Joshua Run》 특화 규칙
+## 2. 파일 구조
 
-- **단일 실행 파일**: `index.html` 하나에 게임 로직·스타일·사운드(Web Audio API 합성음, 별도 음원 파일 없음)가 모두 들어 있습니다.
-- **커스텀 러너 이름·얼굴**: 메인 설정에서 이름·사진을 바꾸면 상단 `{이름} RUN`과 목표 달성 축하 문구에 반영되며 `localStorage` 키 `jr_runner_name_v1`에 저장됩니다.
-- **레이어 & 충돌 규약**:
-  - 장애물 `z-index`(18)는 토큰(6~7)보다 항상 앞에 둡니다.
-  - 안전 구역(장애물 위)에 걸리는 토큰은 `+38px` 아치형으로 띄워 장애물을 가리지 않게 배치합니다.
-  - 토큰 7종 웨이브(스폰 간격 0.28~0.50초, 터보 1.35×)와 오른쪽 하단 엄지 점프 버튼, 목표 레벨 기본값 3(노랑 강조)을 유지합니다.
-- **에셋 목록**: `assets/joshua-face.webp` (주인공 컷아웃), `og-image.png`, 홈 화면 아이콘(`icon-192.png`, `icon-512.png`, `apple-touch-icon.png`, `favicon-32.png`).
+```text
+JoshuaRun/                          (저장소 루트 = 로컬 폴더 JoshuaRun/)
+├── AGENTS.md                       # (이 문서) 정본 지침서
+├── CLAUDE.md                       # AGENTS.md 연결 문서
+├── LICENSE                         # MIT (Copyright (c) 2026 Joshua Park) — 유지
+├── README.md                       # 프로젝트 소개 (1.0 시점 서술 포함 — 상단 안내와 AGENTS.md가 최신)
+├── index.html                      # ★ 게임 전체 (마크업 + CSS + JS, 약 8,316줄 · 308.5 KB). 유일한 코드 파일
+├── manifest.webmanifest            # name "JOSHUA RUN", start_url "./index.html", orientation portrait, theme #2a1e5c
+├── assets/
+│   └── joshua-face.webp            # 기본 러너 얼굴 컷아웃 (360×348 RGBA)
+├── og-image.png                    # 1200×630 OpenGraph/Twitter 카드
+├── apple-touch-icon.png            # 180×180 iOS 아이콘
+├── icon-192.png / icon-512.png     # PWA 아이콘 (any maskable)
+├── favicon-32.png                  # 파비콘
+├── docs/
+│   ├── ARCHITECTURE_AND_UPGRADE.md # 2026-12-11 1.0 스냅샷 분석 (역사 기록)
+│   └── COMMIT_HISTORY.md           # 2026-12-11 이전 커밋 이력 (역사 기록)
+└── .agents/
+    ├── rules/00-design-ui.md · 01-deploy-and-verify.md
+    └── skills/verify-mobile-390/SKILL.md · game-tuning-and-pooling/SKILL.md
+```
+
+> `docs/` 두 문서는 저장소에 추적되지 않는다(로컬 전용). 업로드 대상은 루트 파일·`assets/`·`.agents/`다.
 
 ---
 
-## 4. 빠른 시작
+## 3. 아키텍처 · 게임 상수 · 규약
+
+### 3.1 최상위 상태 (`GameState`, `index.html` 약 3,359행~)
+
+| 필드 | 초기값 | 의미 / 허용 값 |
+|---|---|---|
+| `screen` | `'start'` | `'start' \| 'countdown' \| 'playing' \| 'paused' \| 'gameover' \| 'success'` |
+| `lang` | `'ko'` | `'ko' \| 'en'` (URL `?lang=` → 저장값 → `ko` 순) |
+| `targetLevel` | `3` | `3 \| 5 \| 10 \| 15 \| 20 \| 'endless'` (`#target-pills`) |
+| `level` / `elapsedActive` | `1` / `0` | 레벨 = `1 + floor(경과초 / 15)` (카운트다운·일시정지 제외) |
+| `score` / `coins` / `stars` | `0` | 점수·코인·별 |
+| `combo` / `bestCombo` | `1` | 콤보 |
+| `hearts` / `maxHearts` | `3` / `3` | 목숨 |
+| `nearMissCount` / `stompCount` / `smashCount` | `0` | 니어미스·밟기·부수기 통계 |
+| `goldRushActive` / `goldRushCount` | `false` / `0` | 골드 러시(레벨 중 1회, 시작 `GOLD_RUSH_START = 10.5`s, 지속 `GOLD_RUSH_DURATION = 4.5`s) |
+| `biome` | `'dawn'` | `BIOMES = ['dawn','sunset','neon','cosmos']` → 레벨 1,2,3,4+ (`html[data-biome]`) |
+| `viewMode` | `'2d'` | `'2d' \| 'z3d'` (`html[data-view]`, `.stage.mode-z3d`, `body.view-z3d`) |
+| `biomeEnv` | `'day'` | `ENV_CYCLE = ['day','night','desert','winter']` (`html[data-env]`) — 레벨 `(level-1)%4` |
+| `weatherType` | `'clear'` | `WEATHER_CYCLE = ['clear','rain','hail','snow']` (`html[data-weather]`) — 레벨 `(level-1)%4` |
+| `lane` / `laneX` | `1` / `1` | 3D Z런 레인 `0=left, 1=center, 2=right` / 보간 위치 |
+| `challengeActive` / `challengeBeat` / `challengeWho` / `challengeBroken` | `false` / `0` / `''` / `false` | 도전장 링크(`?beat=<점수>&who=<이름 ≤16자>`, `?lang=ko|en`) 대결 상태 |
+| `shieldActive` / `magnetTimer` | `false` / `0` | 파워업 지속 |
+| `zombieDistance` | `100` | 좀비와의 거리(0 = 잡힘 → `triggerGameOver('zombie')`). 회복/감소는 `updateZombieDistance` |
+| `reviveUsed` | `false` | 부활 사용 여부(런당 1회) |
+| `gameOverReason` | `'crash'` | `'crash' \| 'zombie'` |
+| `turbo` / `turboActive` / `turboTimer` / `turboCount` | `0` / `false` / `0` / `0` | 터보 게이지·상태 |
+| `distance` | `0` | 주행 거리 |
+| `best` / `muted` / `faceImage` / `runnerName` / `wallpapers` | — | 저장값 복원 |
+
+### 3.2 핵심 상수 (변경 시 이 표도 갱신)
+
+| 상수 | 값 | 의미 |
+|---|---|---|
+| `GRAVITY` | `2150` | 중력(px/s²) |
+| `JUMP_VEL` / `DOUBLE_JUMP_VEL` | `730` / `660` | 점프·더블 점프 초기 속도 |
+| `RUNNER_W` / `RUNNER_H` | `38.4` / `50.4` | 러너 시각 크기(히트박스는 더 관대) |
+| `POOL_SIZES` | `{coin:96, star:40, obsPerKind:4, powerupPerKind:3, spark:96, pop:32}` | 오브젝트 풀 크기 |
+| `FX_TIMING` | `{pop:620, popRelease:630, spark:380, sparkRelease:390}` | 팝·스파크 이펙트 수명(ms) |
+| `OBS_DEFS` | 9종: `squirrel`, `cone`, `crate`, `tallCrate`, `barrier`, `bomb`, `drone`, `bird`, `walker` | 장애물 종류별 클래스(`obs-<kind>`)·크기·내부 HTML |
+| `POWERUP_DEFS` | 6종: `magnet`(🧲), `shield`(🛡️), `boost`(⚡), `freeze`(❄️), `bomb`(💣), `heart`(💖) | 파워업 (`item-powerup pu-<kind>`) |
+| `ZOMBIE_CHASER_COUNT` | `4` | 뒤따르는 좀비 스프라이트 수 |
+| `Z_FAR` / `Z_CAM` / `Z_BEHIND` / `Z_PLANE` / `Z_HIT_LANE` / `Z_SPEED_FACTOR` | `85` / `14` / `-4.5` / `0.8` / `0.55` / `0.21` | 3D Z축 좌표·속도 계수 |
+| `WEATHER_MAX` / `SPLASH_MAX` | `140` / `30` | 날씨 파티클 풀 / 물보라 풀 상한 |
+| `BGM_BASE_BPM` / `BGM_TURBO_BPM` | `128` / `164` | Web Audio BGM 템포(스텝 64) |
+| `STREAK_PITCHES` | 8단계 `[1, 1.122, …, 2.0]` | 연속 수집 피치 |
+| `targetLevel` | `3` 기본 | 목표 달성 시 `success` |
+
+### 3.3 오브젝트 풀링 — **플레이 중 `createElement` 0건 원칙** (2.0 리부트 핵심)
+
+- 부팅 시 `initPools()` + `initZombieChasers()`가 `#entities-layer` 안에 **고정 노드 322개**를 한 번에 만든다.
+  - `coin` 96 + `star` 40 + 장애물 `9종 × 4 = 36` + 파워업 `6종 × 3 = 18` + `spark` 96 + `pop` 32 = **318** + `zombie-chaser` **4** = **322**.
+- 풀 구조: `pools = { coin:{free,all}, star:{…}, spark:{…}, pop:{…}, obs:{<kind>:{free,all}}, powerup:{<kind>:{free,all}} }`. 항목은 `{el, kind, active, expiresAt, timerId, …}`.
+- **획득/반환**: 스폰 함수(`spawnObstacle`, `spawnCollectible`, `spawnPowerup`, `zAcquireToken`, `zAcquireObstacle`, `zAcquirePowerup`, FX 스폰)는 `pool.free.pop()`으로 꺼내 보여 주고(`display` 복원·`transform: translate3d(...)`), 끝나면 `hidePoolEl(el)`(WAAPI 애니메이션 cancel + `display:none`) 후 `pool.free.push(entry)`로 돌려놓는다. **새로 `document.createElement`·`appendChild`·`remove()` 하지 않는다.**
+- 3D Z런도 같은 풀을 재사용한다(`zAcquire*` 함수 — 풀 노드를 숨긴 채 좌표만 바꿔 그린다). 3D 캔버스는 배경/레일/가이드를 그리고, 아이템·장애물 DOM은 유지된다.
+- `createElement` 호출은 **부팅·설정 UI(월페이퍼 그리드 `thumb-grid`, 공유 카드 canvas 등)·토스트 등 비플레이 순간에만** 허용된다. 게임 루프(`playing`) 동안 신규 DOM 생성이 0건인지가 검증 항목이다(→ `../skills/verify-mobile-390/SKILL.md`).
+- 이펙트(`spark`/`pop`)는 WAAPI(`el.animate`)로 `translate3d` 이동하고 타이머로 회수한다. CSS `@keyframes`와 JS 애니메이션을 같은 속성에 이중 적용하지 않는다.
+
+### 3.4 치수 캐시 · 레이아웃 읽기 금지
+
+- `stageMetrics = { w, h, groundY, runnerX }` — `groundY = round(h * 0.82)`, `runnerX = round(w * 0.22)`.
+- `ResizeObserver`로 `#stage` 크기가 바뀔 때만 `stageMetrics`를 갱신한다. **게임 루프·렌더 함수에서 `clientWidth`/`clientHeight`/`getBoundingClientRect`를 매 프레임 읽지 않는다**(`getGroundY()`·`getRunnerX()`는 캐시 반환).
+- 위치 이동은 `transform: translate3d(x, y, 0)` 단일 속성으로 한다(레이아웃 유발 속성 금지).
+- 3D 캔버스는 `resizeZCanvases()`에서 `devicePixelRatio`를 반영해 크기를 맞추고 `setTransform(dpr,0,0,dpr,0,0)`로 그린다.
+
+### 3.5 2D ↔ 3D Z축 시점 전환 (4.0)
+
+- `zRunEnabled()`: `targetLevel === 'endless'` 이거나 `Number(targetLevel) >= 10`일 때만 참. (목표 3·5는 항상 2D)
+- `viewModeForLevel(level)`: `idx = floor((max(1, level) - 1) / 5)`; `idx`가 홀수면 `'z3d'`, 짝수면 `'2d'`. → 레벨 1~5 = 2D, 6~10 = 3D, 11~15 = 2D, 16~20 = 3D, …
+- `applyViewMode(mode, opts)`가 `GameState.viewMode`·속성(`data-view`·`.mode-z3d`·`.view-z3d`)을 바꾸고, `switchViewMode`는 전환 시 `#view-shift-flash`/`#view-shift-banner`를 띄우고 1.5s 무적·엔티티 초기화·타이머 리셋을 한다.
+- 3D 조작: `#btn-z-left` ◀ / `#btn-z-jump` ▲ 점프 / `#btn-z-right` ▶ (`.zrun-controls`는 `mode-z3d`에서만 표시). 키보드: Space(점프), ←/→(레인), P(일시정지), M(음소거).
+- 환경·날씨: `applyEnvWeather(env, weather)`가 `data-env`/`data-weather` 설정 + `initWeatherParticles(weather)`. 바이옴은 `setBiome(level)`이 `data-biome` 설정.
+
+### 3.6 DOM 인벤토리 (ID 113개, 화면별)
+
+**전역**: `app` · `bg-stars` · `wp-layer-a` · `wp-layer-b` · `wp-scrim` · `zrun-palette`(오프스크린 팔레트 canvas) · `jr-toast` · `confetti-layer`.
+
+**시작 화면 (`#start-screen`)**: `btn-lang-ko` · `btn-lang-en` · `start-best-val` · `game-title` · `start-face-img` · `btn-change-face` · `btn-reset-face` · `input-runner-name` · `input-face-file` · `btn-open-wallpapers` · `wp-btn-text` · `target-pills` · `target-desc` · `btn-jr-resume` · `btn-jr-resume-text` · `btn-start-play`.
+
+**플레이 화면 (`#play-screen`)**: `fever-neon` · `speed-lines` · `gold-rush-glow` · `gold-rush-banner` · `view-shift-flash` · `view-shift-banner` · `zombie-danger-vignette` · `zombie-warning` · `turbo-edge-wrap` · `turbo-edge-fill` · `hud-score` · `hud-hearts` · `hud-level` · `btn-pause` · `challenge-bar` · `challenge-label` · `challenge-fill` · `challenge-win` · `stage` · `zrun-canvas` · `weather-canvas` · `ground-stripes` · `ground-line` · `runner-shadow` · `runner` · `runner-aura` · `runner-head-wrap` · `runner-face-img` · `runner-emoji` · `runner-sunglasses` · `runner-shield` · `runner-wind` · `runner-arm` · `runner-leg-l` · `runner-leg-r` · `combo-pop` · `entities-layer`(풀 노드 322개가 사는 곳) · `jump-pad-wrap` · `jump-ripple-1` · `jump-ripple-2` · `btn-jump-pad` · `fastfall-wrap` · `btn-fastfall` · `zrun-controls` · `btn-z-left` · `btn-z-jump` · `btn-z-right`.
+
+**오버레이**: `countdown-overlay` · `countdown-num` · `pause-overlay` · `btn-resume` · `btn-mute-toggle` · `btn-pause-restart` · `btn-pause-home` · `gameover-overlay` · `go-title` · `go-rank` · `go-score` · `go-new-best` · `go-missed-pill` · `go-stats` · `btn-go-revive` · `btn-go-again` · `btn-go-challenge` · `btn-go-card` · `btn-go-home` · `success-overlay` · `cheer-face-img` · `hype-banner` · `suc-score` · `suc-new-best` · `suc-stats` · `btn-suc-again` · `btn-suc-challenge` · `btn-suc-card` · `btn-suc-home`.
+
+**모달**: `wallpaper-modal` · `btn-wp-close-x` · `btn-wp-add` · `btn-wp-remove-all` · `input-wp-files` · `wp-grid-container` · `btn-wp-done` · `prompt-wp-modal` · `btn-prompt-close-x` · `btn-prompt-set` · `btn-prompt-go`.
+
+**주요 클래스**: `.lang-btn`(`.active`), `.lang-pill`, `.name-input`, `.hud-hearts`, `.zrun-controls`/`.zrun-ctrl`/`.zrun-left`/`.zrun-jump`/`.zrun-right`(`.pressed`, `.glow`), `.stage.mode-z3d`, `body.view-z3d`, `.obs.obs-<kind>`(9종: `obs-squirrel`, `obs-cone`, `obs-crate`, `obs-tall-crate`, `obs-barrier`, `obs-bomb`, `obs-drone`, `obs-bird`, `obs-walker`), `.item-powerup.pu-<kind>`(6종), `.zombie-chaser`(+`.zc-hair`·`.zc-head`·`.zc-eye`·`.zc-mouth`·`.zc-body`·`.zc-arm`·`.zc-leg`), `.thumb-grid`/`.thumb-item`/`.thumb-num`/`.thumb-del`, `.bg-star`, `.confetti-emoji`/`.confetti-piece`, `.fw-spark`.
+
+### 3.7 오디오 (Web Audio 합성)
+
+- `AC = window.AudioContext || window.webkitAudioContext`. `ensureAudio()`가 미생성 시 생성하고, `state === 'suspended' | 'interrupted'`이면 `resume().catch(()=>{})`를 호출한다. 첫 사용자 제스처에서 1프레임 무음 버퍼로 언락.
+- `SFX` 객체: click, jump, doubleJump, coin, star, clear, crash, tick, go, turbo, fanfare, nearMiss, zombie, powerup, viewWhoosh, laneDash, goldRush 등(함수형 합성음). `GameState.muted`·`jr_muted_v1`로 음소거.
+- BGM은 `BGM` 객체가 64스텝 루프를 스케줄(BPM 128, 터보 164). 외부 음원 파일 없음 — 새 소리를 추가해도 합성으로만 넣는다.
+
+---
+
+## 4. `localStorage` 키 전체 목록
+
+| 키 | 저장 값 | 쓰는 곳 / 설명 |
+|---|---|---|
+| `jr_best_v1` | 정수 문자열(최고 점수) | `STORAGE.BEST` |
+| `jr_lang_v1` | `"ko"` \| `"en"` | `STORAGE.LANG` — 시작 화면 `한/En` 버튼, `html[lang]`·`I18N` 적용 |
+| `jr_target_v1` | `"3"`\|`"5"`\|`"10"`\|`"15"`\|`"20"`\|`"endless"` | `STORAGE.TARGET` — 목표 레벨 알약 |
+| `jr_face_v1` | dataURL(512×512 정사각 크롭 JPEG q0.85) | `STORAGE.FACE` — 사용자 얼굴. `btn-reset-face`가 삭제 후 `DEFAULT_FACE` |
+| `jr_runner_name_v1` | 문자열(최대 16자) | `STORAGE.RUNNER_NAME` — 러너 이름. 비우면 삭제(기본 `Joshua`) |
+| `jr_wallpapers_v1` | JSON 배열(dataURL, 긴 변 1024px JPEG q0.78) | `STORAGE.WALLPAPERS` — 레벨 배경 목록 |
+| `jr_muted_v1` | `"true"` \| `"false"` | `STORAGE.MUTED` — 음소거 |
+| `jr_resume_v1` | JSON 객체(아래 스키마) | `STORAGE.RESUME` — 3.0 자동 저장·이어하기. 게임오버/성공/새 시작 시 `clearSavedRun()` |
+
+`jr_resume_v1` 페이로드(`v:1`):
+`{ v, score, level, elapsed, hearts, combo, bestCombo, turbo, turboActive, turboTimer, zombieDistance, activePowerups:{shield:bool, magnet:초, boost:초, freeze:초}, targetLevel, targetScore, challengeBeat, challengeWho, coins, stars, turboCount, distance, nearMissCount, stompCount, smashCount, reviveUsed, viewMode, biomeEnv, weatherType, lane, savedAt }`.
+복원 시 `score >= 0`, `level >= 1`, `hearts >= 1` 검증. 4.0 필드(`viewMode`·`biomeEnv`·`weatherType`·`lane`)도 복원한다.
+
+---
+
+## 5. 추가 → 검증 → 배포 워크플로우 (요약)
+
+| 단계 | 무엇을 | 정본 |
+|---|---|---|
+| 1 | `index.html` 수정(풀링·치수 캐시·translate3d 원칙 지키며) | `.agents/skills/game-tuning-and-pooling/SKILL.md` |
+| 2 | 390×844(세로) + 844×390(가로) 로컬 검증 — 콘솔 에러 0, 플레이 중 `createElement` 0건 | `verify-mobile-390` 스킬 |
+| 3 | `main` 커밋·푸시 → raw MD5·라이브 HTTP 200·Playwright 라이브 | `01-deploy-and-verify.md` |
+| 4 | `pickle-prjs-dash-board/data/dashboard.json` 동기화 | `game-tuning-and-pooling` 스킬 6단계 |
+
+---
+
+## 6. 로컬 실행 명령 (git clone 직후)
 
 ```bash
 git clone https://github.com/GithubJoshuaPark/JoshuaRun.git
 cd JoshuaRun
-python3 -m http.server 8080
+python3 -m http.server 8000       # → http://localhost:8000/
 ```
+
+- 빌드·설치·의존성 없음. `index.html`이 정본 소스이자 산출물이다.
+- 글꼴만 Google Fonts(`Luckiest Guy`, `Space Grotesk` 700, `Noto Sans KR` 700·900)에서 온다(오프라인에서는 시스템 폴백).
+- 파일 하나(약 308KB)를 통째로 고치므로, 수정 전 관련 상수·함수 위치를 `grep`으로 먼저 찾는다.
+
+---
+
+## 7. 알려진 제약 · 주의
+
+- **1.0 문서와의 차이**: `docs/ARCHITECTURE_AND_UPGRADE.md`는 2D 러너·장애물 6종·오브젝트 풀 없음·`sw` 없음 등을 1.0 시점으로 적어 두었다. 그중 풀링·치수 캐시·BGM·좀비·3D 등은 이미 해결됐다. 그 문서를 근거로 "없는 기능"을 판단하지 말 것.
+- **Service Worker 없음**: 오프라인 미지원. 도입한다면 `sw.js` + 캐시 버전 규칙을 `01-deploy-and-verify.md`와 함께 추가한다.
+- **자동 일시정지 없음**: `visibilitychange`/`blur` 처리 없음. 도입 시 상태 머신(`screen`)과 `dt` 상한(0.05s)을 유지.
+- **저장 실패 조용히 무시**: `localStorage.setItem`이 `try/catch {}`로 quota 오류를 삼킨다(월페이퍼 다량 저장 시). 사용자 안내를 추가할 때 `jr_wallpapers_v1` 용량 정책을 함께 설계.
+- **단일 파일**: 빌드·린트·테스트가 없다. 수정 후 반드시 Playwright 실화면 검증을 한다.
+- **`prefers-reduced-motion`**: 범위가 제한적이다(별·배경 등). 새 장식 모션을 넣을 때는 감소 모드도 고려한다.
