@@ -6,7 +6,7 @@
 - **라이브**: https://githubjoshuapark.github.io/JoshuaRun/
 - **저장소**: https://github.com/GithubJoshuaPark/JoshuaRun
 - **라이선스**: MIT (`LICENSE`)
-- **스택**: 단일 `index.html` (HTML5 + CSS3 + Vanilla JS + Web Audio 합성음 + Canvas 2D). 프레임워크·번들러·빌드·외부 오디오 파일 0
+- **스택**: 정적 HTML + CSS + Vanilla JS 6모듈 (`index.html` + `css/joshua-run.css` + `js/*.js`), Web Audio 합성음, Canvas 2D. 프레임워크·번들러·빌드·외부 오디오 파일 0
 
 > 현재 구조·상수·DOM·저장소 키의 정본은 [`AGENTS.md`](AGENTS.md)입니다. 이 README는 개요이며, 아래 "1.0 시점 아카이브"보다 `AGENTS.md`가 우선합니다.
 
@@ -36,7 +36,7 @@ cd JoshuaRun
 python3 -m http.server 8000      # → http://localhost:8000/
 ```
 
-- 의존성 설치·빌드 없음. `index.html`이 정본 소스이자 산출물입니다.
+- 의존성 설치·빌드 없음. `index.html`·`css/joshua-run.css`·`js/*.js`가 정본 소스이자 산출물입니다.
 - 배포는 `main` 브랜치 루트(`/`)를 GitHub Pages로 정적 배포합니다.
 - 에이전트 작업 규칙은 `.agents/rules/`, 실행 레시피는 `.agents/skills/`에 있습니다. `AGENTS.md`부터 읽으세요.
 
@@ -46,7 +46,15 @@ python3 -m http.server 8000      # → http://localhost:8000/
 
 ```text
 JoshuaRun/
-├── index.html                  # 게임 전체 (마크업 + CSS + JS)
+├── index.html                  # 마크업만 (<head>에서 CSS 1개 + JS 6개 로드)
+├── css/joshua-run.css          # 스타일 전체
+├── js/
+│   ├── jr-config-i18n.js       # STORAGE · I18N · GameState · 핵심 상수
+│   ├── jr-audio.js             # Web Audio SFX · 64스텝 BGM
+│   ├── jr-dom-ui.js            # DOM refs · UI sync · biome · challenge · 월페이퍼 · 점수 카드
+│   ├── jr-zrun-weather.js      # 4.0 2D↔3D Z축 레이싱 · 환경/날씨 파티클
+│   ├── jr-engine.js            # 물리 · 322노드 풀 · 좀비 · 게임 라이프사이클 · 자동 저장
+│   └── jr-boot.js              # EVENT WIRING + BOOT
 ├── manifest.webmanifest        # PWA (orientation: portrait, theme #2a1e5c)
 ├── assets/joshua-face.webp     # 기본 러너 얼굴 컷아웃
 ├── og-image.png                # 1200×630 공유 카드

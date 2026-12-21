@@ -13,7 +13,7 @@
 - [ ] API 키·토큰·비밀번호를 어떤 파일에도 넣지 않는다.
 - [ ] 서버의 **절대경로**(홈 디렉터리·작업 폴더 루트를 가리키는 `/Users/…`, `/home/…` 같은 경로)를 남기지 않는다.
 - [ ] `LICENSE`(MIT, `Copyright (c) 2026 Joshua Park`) 유지. 공개 저장소는 fork/clone 자유·원본 `main` 보호 전제.
-- [ ] 저장소 **루트** 기준으로 올린다(`index.html`·`assets/joshua-face.webp`·아이콘은 루트/`assets/`에 정확히 하나). `docs/`는 저장소 미추적(로컬 전용)이므로 올리지 않는다.
+- [ ] 저장소 **루트** 기준으로 올린다(`index.html`·`manifest.webmanifest`·아이콘·OG는 루트, `css/joshua-run.css`는 `css/`, `js/*.js` 6개는 `js/`, `assets/joshua-face.webp`는 `assets/`에 정확히 하나). `docs/`는 저장소 미추적(로컬 전용)이므로 올리지 않는다.
 - [ ] 다른 저장소의 변경을 이 저장소 커밋에 섞지 않는다. 대시보드 동기화는 별도 단계(D).
 
 ---
@@ -57,8 +57,8 @@
 ## E. 이중 검증 기준 (로컬 + 라이브)
 
 - [ ] **로컬**: `python3 -m http.server 8000` → 390×844 Playwright로 세로 시작/플레이/일시정지/게임오버/목표 달성, 필요 시 844×390 가로, 콘솔 에러 0, 가로 넘침 0px, **플레이 중 `createElement` 0건** (→ `../skills/verify-mobile-390/SKILL.md`, `../skills/game-tuning-and-pooling/SKILL.md`).
-- [ ] **원격 파일**: `raw.githubusercontent.com/GithubJoshuaPark/JoshuaRun/main/<path>` HTTP 200 + 로컬 MD5 일치. 최소 대상: `index.html`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `.agents/rules/*.md`, `.agents/skills/**/SKILL.md`, 변경한 `assets/*`·아이콘·OG.
-- [ ] **라이브**: `https://githubjoshuapark.github.io/JoshuaRun/` HTTP 200 + 응답 HTML MD5 = 로컬 `index.html`(반영 후), 390×844 Playwright로 시작 화면→게임 시작→점수 획득→일시정지까지 실제 동작 + 콘솔 에러 0.
+- [ ] **원격 파일**: `raw.githubusercontent.com/GithubJoshuaPark/JoshuaRun/main/<path>` HTTP 200 + 로컬 MD5 일치. 최소 대상: `index.html`, `css/joshua-run.css`, `js/jr-config-i18n.js`·`js/jr-audio.js`·`js/jr-dom-ui.js`·`js/jr-zrun-weather.js`·`js/jr-engine.js`·`js/jr-boot.js`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `.agents/rules/*.md`, `.agents/skills/**/SKILL.md`, 변경한 `assets/*`·아이콘·OG.
+- [ ] **라이브**: `https://githubjoshuapark.github.io/JoshuaRun/` HTTP 200 + 응답 HTML MD5 = 로컬 `index.html`(반영 후), `css/joshua-run.css`와 `js/*.js` 6개도 HTTP 200 + 로컬 MD5 일치, 390×844 Playwright로 시작 화면→게임 시작→점수 획득→일시정지까지 실제 동작 + 콘솔 에러 0 + 404/실패 요청 0.
 - [ ] 결과(HTTP 코드·바이트 수·MD5·스크린샷 경로·실패 원인)를 최종 보고에 남긴다. 확인 못 한 것은 숨기지 않는다.
 
 ---
@@ -67,7 +67,7 @@
 
 ```text
 [배포 전]
-- [ ] index.html 단일 파일 수정분이 저장소 루트에만 있다 (하위 폴더 사본 없음)
+- [ ] 변경 파일이 제자리(`index.html` 루트, `css/joshua-run.css`, `js/*.js` 6개)에만 있다 (하위 폴더 사본 없음)
 - [ ] git status에 tmp/·검증 스크립트·스크린샷·docs/·비밀 정보 없음
 - [ ] AGENTS.md·README.md·.agents/* 가 이번 변경과 일치 (상수·키·DOM 변경 시 AGENTS.md 갱신)
 - [ ] 0단계: OG(1200×630)/아이콘 4종/manifest/테마/ko·en 문구/더블탭 방지 확인

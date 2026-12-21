@@ -1,6 +1,7 @@
 # AGENTS.md — Joshua Run 정본 지침서
 
-> 최종 확인: 2026-12-19 (KST) · 대상 저장소: `GithubJoshuaPark/JoshuaRun` (`main`, GitHub Pages 루트 배포) · 로컬 폴더 `JoshuaRun/`
+> 최종 확인: 2026-12-21 (KST) · 대상 저장소: `GithubJoshuaPark/JoshuaRun` (`main`, GitHub Pages 루트 배포) · 로컬 폴더 `JoshuaRun/`
+> 2026-12-21 PR #1(`dev` → `main`): 단일 `index.html`을 `index.html`(마크업) + `css/joshua-run.css` + `js/` 6모듈로 분리했다. 코드·CSS 내용은 분리 전과 동일하다.
 > 이 문서는 **사실의 정본(아키텍처 · 게임 상수·오브젝트 풀 · 2D↔3D · DOM · 저장소 키 · 명령)**이다.
 > "반드시 지킬 규칙"은 `.agents/rules/`, "단계별 실행 레시피"는 `.agents/skills/`에 있다. 같은 내용을 여기에 복붙하지 않는다.
 
@@ -26,13 +27,13 @@
 | 저장소 | `GithubJoshuaPark/JoshuaRun` (`main`) |
 | 장르 | 얼굴 커스텀 엔드리스 러너. 2D 사이드 러너 ↔ **3D Z축 레이싱** 시점 전환, 좀비 추격, 파워업 6종, 이어하기, 환경 4종·날씨 4종 |
 | 타깃 | 모바일 세로 `390×844` 우선 + 가로 `844×390`(`@media (max-height: 500px) and (orientation: landscape), (max-height: 460px)`), 데스크톱 반응형. `manifest.orientation = portrait` |
-| 기술 스택 | **단일 `index.html`** (약 8,316줄 · 308.5 KB) 안에 마크업 + 인라인 CSS + Vanilla JS 게임 엔진 전부. 프레임워크·번들러·빌드·외부 오디오 파일 0 |
+| 기술 스택 | **정적 HTML + CSS + Vanilla JS 6모듈** — `index.html`(마크업만, 약 360줄 · 20 KB) + `css/joshua-run.css`(약 2,805줄 · 80 KB, 분리 전 `<style>` 그대로) + `js/` 6파일(약 5,169줄 · 183 KB): `jr-config-i18n.js` · `jr-audio.js` · `jr-dom-ui.js` · `jr-zrun-weather.js` · `jr-engine.js` · `jr-boot.js`. `<script defer>` 클래식 스크립트 6개가 하나의 전역 스코프를 공유한다(로드 순서 고정). 프레임워크·번들러·빌드·외부 오디오 파일 0 |
 | Service Worker | **없음** (`sw.js` 없음 — 오프라인 캐시 없음. docs의 한계 항목이 아직 유효) |
 | 사운드 | Web Audio API 실시간 합성(오실레이터 + 게인). 파일 0개. iOS Safari `AudioContext.resume()` 재시도 포함 |
 | 그래픽 | CSS/DOM 벡터 스티커 + `<canvas>` 2개(`#zrun-canvas` 3D Z축 레이싱, `#weather-canvas` 날씨 파티클) |
 | 기본 얼굴 | `assets/joshua-face.webp` (WebP 360×348 RGBA 컷아웃, `DEFAULT_FACE = './assets/joshua-face.webp'`) |
 | 개인정보 | 업로드한 얼굴·배경 사진은 서버로 전송하지 않고 `localStorage`에만 저장(화면 문구로 안내) |
-| 문서 | `docs/ARCHITECTURE_AND_UPGRADE.md`·`docs/COMMIT_HISTORY.md`는 **2026-12-11 1.0 시점 스냅샷**이다(현재 코드와 다름). 사실은 이 `AGENTS.md`와 실제 `index.html`이 정본 |
+| 문서 | `docs/ARCHITECTURE_AND_UPGRADE.md`·`docs/COMMIT_HISTORY.md`는 **2026-12-11 1.0 시점 스냅샷**이다(현재 코드와 다름). 사실은 이 `AGENTS.md`와 실제 `index.html`·`css/`·`js/`가 정본 |
 
 ### 1.1 게임 흐름 요약
 
@@ -57,7 +58,16 @@ JoshuaRun/                          (저장소 루트 = 로컬 폴더 JoshuaRun/
 ├── CLAUDE.md                       # AGENTS.md 연결 문서
 ├── LICENSE                         # MIT (Copyright (c) 2026 Joshua Park) — 유지
 ├── README.md                       # 프로젝트 소개 (1.0 시점 서술 포함 — 상단 안내와 AGENTS.md가 최신)
-├── index.html                      # ★ 게임 전체 (마크업 + CSS + JS, 약 8,316줄 · 308.5 KB). 유일한 코드 파일
+├── index.html                      # ★ 마크업만 (약 360줄 · 20 KB). <head>에서 CSS 1개 + JS 6개를 순서대로 로드
+├── css/
+│   └── joshua-run.css              # 스타일 전체 (약 2,805줄 · 80 KB). 분리 전 인라인 <style>과 바이트 동일
+├── js/                             # 클래식 스크립트 6개(각 파일 'use strict';) — 전역 스코프 공유, <head>의 <script defer> 순서대로 실행
+│   ├── jr-config-i18n.js           # ① STORAGE 키 8종 · DEFAULT_FACE · I18N · GameState · 핵심 게임 상수(물리·골드러시·풀 정의)
+│   ├── jr-audio.js                 # ② Web Audio SFX · 64스텝 BGM · iOS Safari AudioContext 언락
+│   ├── jr-dom-ui.js                # ③ DOM refs · initStars/loadSavedState · UI sync · biome · challenge · 이미지 압축 · 월페이퍼 모달 · 1080×1350 점수 카드
+│   ├── jr-zrun-weather.js          # ④ 4.0 5레벨 2D↔3D Z축 레이싱 캔버스 · 환경 4종·날씨 파티클 엔진 · window.__jrState 진단 스냅샷
+│   ├── jr-engine.js                # ⑤ 물리·러너 · 322노드 고정 풀링(initPools/initZombieChasers) · 좀비 추격 · stomp/smash · 게임 라이프사이클 · jr_resume_v1 자동 저장/이어하기
+│   └── jr-boot.js                  # ⑥ EVENT WIRING(bindEvents) + BOOT 진입점(마지막에 부팅 호출)
 ├── manifest.webmanifest            # name "JOSHUA RUN", start_url "./index.html", orientation portrait, theme #2a1e5c
 ├── assets/
 │   └── joshua-face.webp            # 기본 러너 얼굴 컷아웃 (360×348 RGBA)
@@ -73,13 +83,21 @@ JoshuaRun/                          (저장소 루트 = 로컬 폴더 JoshuaRun/
     └── skills/verify-mobile-390/SKILL.md · game-tuning-and-pooling/SKILL.md
 ```
 
-> `docs/` 두 문서는 저장소에 추적되지 않는다(로컬 전용). 업로드 대상은 루트 파일·`assets/`·`.agents/`다.
+> `docs/` 두 문서는 저장소에 추적되지 않는다(로컬 전용). 업로드 대상은 루트 파일·`assets/`·`css/`·`js/`·`.agents/`다.
+
+### 2.1 모듈 규약 (2026-12-21 분리 이후)
+
+- **로드 순서 고정**: `js/jr-config-i18n.js` → `js/jr-audio.js` → `js/jr-dom-ui.js` → `js/jr-zrun-weather.js` → `js/jr-engine.js` → `js/jr-boot.js` (`index.html` `<head>`의 `<script defer>` 6줄). `defer`라 DOM 파싱 후 순서대로 실행된다.
+- **전역 스코프 공유**: 각 JS는 IIFE 없이 파일 최상위 선언(`const`/`let`/`function`)을 그대로 두고, 파일 첫 줄에 `'use strict';`를 둔다. 최상위 `const`/`let`은 전역 렉시컬 환경을, `function` 선언은 `window` 속성을 공유하므로 어느 파일에서든 서로를 참조한다. **되돌리지 말 것**: 새 IIFE·`type="module"`·중복 전역 이름 금지, 파일별 `'use strict';` 유지.
+- **부팅 호출은 `jr-boot.js`에만**: 다른 모듈 최상위에서는 선언·리터럴 초기화만 한다(다른 모듈의 함수를 최상위 초기화에서 호출하지 않는다). `bindEvents()`와 부팅 호출 16줄이 `jr-boot.js` 끝에 있다.
+- **상수 위치**: 물리·골드러시·풀 정의 상수(`RUNNER_W/H`, `GRAVITY`, `JUMP_VEL`, `DOUBLE_JUMP_VEL`, `GOLD_RUSH_START/DURATION`, `POOL_SIZES`, `FX_TIMING`, `OBS_DEFS`, `POWERUP_DEFS`, `ZOMBIE_CHASER_COUNT`)는 `jr-config-i18n.js`; `STREAK_PITCHES`·`BGM_*`는 `jr-audio.js`; `Z_*`·`ENV_CYCLE`·`WEATHER_CYCLE`·`WEATHER_MAX`·`SPLASH_MAX`·`ENV_PALETTES`는 `jr-zrun-weather.js`; `BIOMES`는 `jr-dom-ui.js`.
+- **CSS**: `css/joshua-run.css` 한 파일. 캐스케이드 순서를 지키려고 분리 전 `<style>` 내용을 바이트 그대로 옮겼다 — 규칙 순서 변경·재정렬 금지.
 
 ---
 
 ## 3. 아키텍처 · 게임 상수 · 규약
 
-### 3.1 최상위 상태 (`GameState`, `index.html` 약 3,359행~)
+### 3.1 최상위 상태 (`GameState`, `js/jr-config-i18n.js`)
 
 | 필드 | 초기값 | 의미 / 허용 값 |
 |---|---|---|
@@ -194,7 +212,7 @@ JoshuaRun/                          (저장소 루트 = 로컬 폴더 JoshuaRun/
 
 | 단계 | 무엇을 | 정본 |
 |---|---|---|
-| 1 | `index.html` 수정(풀링·치수 캐시·translate3d 원칙 지키며) | `.agents/skills/game-tuning-and-pooling/SKILL.md` |
+| 1 | 해당 모듈 수정 — 로직·상수는 `js/*.js`(§2.1 모듈 경계), 스타일은 `css/joshua-run.css`, 마크업만 `index.html`(풀링·치수 캐시·translate3d 원칙 지키며) | `.agents/skills/game-tuning-and-pooling/SKILL.md` |
 | 2 | 390×844(세로) + 844×390(가로) 로컬 검증 — 콘솔 에러 0, 플레이 중 `createElement` 0건 | `verify-mobile-390` 스킬 |
 | 3 | `main` 커밋·푸시 → raw MD5·라이브 HTTP 200·Playwright 라이브 | `01-deploy-and-verify.md` |
 | 4 | `pickle-prjs-dash-board/data/dashboard.json` 동기화 | `game-tuning-and-pooling` 스킬 6단계 |
@@ -209,9 +227,9 @@ cd JoshuaRun
 python3 -m http.server 8000       # → http://localhost:8000/
 ```
 
-- 빌드·설치·의존성 없음. `index.html`이 정본 소스이자 산출물이다.
+- 빌드·설치·의존성 없음. `index.html`·`css/joshua-run.css`·`js/*.js`가 정본 소스이자 산출물이다(빌드 단계 없이 그대로 배포).
 - 글꼴만 Google Fonts(`Luckiest Guy`, `Space Grotesk` 700, `Noto Sans KR` 700·900)에서 온다(오프라인에서는 시스템 폴백).
-- 파일 하나(약 308KB)를 통째로 고치므로, 수정 전 관련 상수·함수 위치를 `grep`으로 먼저 찾는다.
+- 역할별 파일로 나뉘어 있으므로, 수정 전 관련 상수·함수 위치를 `grep -rn "<이름>" js/ css/ index.html`으로 먼저 찾는다. 로드 순서는 `index.html`의 `<script defer>` 6줄이 정한다.
 
 ---
 
@@ -221,5 +239,5 @@ python3 -m http.server 8000       # → http://localhost:8000/
 - **Service Worker 없음**: 오프라인 미지원. 도입한다면 `sw.js` + 캐시 버전 규칙을 `01-deploy-and-verify.md`와 함께 추가한다.
 - **자동 일시정지 없음**: `visibilitychange`/`blur` 처리 없음. 도입 시 상태 머신(`screen`)과 `dt` 상한(0.05s)을 유지.
 - **저장 실패 조용히 무시**: `localStorage.setItem`이 `try/catch {}`로 quota 오류를 삼킨다(월페이퍼 다량 저장 시). 사용자 안내를 추가할 때 `jr_wallpapers_v1` 용량 정책을 함께 설계.
-- **단일 파일**: 빌드·린트·테스트가 없다. 수정 후 반드시 Playwright 실화면 검증을 한다.
+- **무빌드 정적 분리 구조**: 빌드·린트·테스트가 없다. `js/` 6개는 클래식 스크립트로 전역 스코프를 공유하므로 전역 이름 충돌과 로드 순서(§2.1)를 주의하고, 수정 후 반드시 Playwright 실화면 검증을 한다.
 - **`prefers-reduced-motion`**: 범위가 제한적이다(별·배경 등). 새 장식 모션을 넣을 때는 감소 모드도 고려한다.

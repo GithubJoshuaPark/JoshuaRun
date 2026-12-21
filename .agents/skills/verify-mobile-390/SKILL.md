@@ -5,7 +5,7 @@ description: Joshua Run을 세로 390×844와 가로 844×390에서 Playwright�
 
 # verify-mobile-390 — 실화면 검증 레시피 (Joshua Run)
 
-**언제**: `index.html`을 고친 직후(로컬), `main`에 올린 직후(라이브). 디자인 불변식은 [`../../rules/00-design-ui.md`](../../rules/00-design-ui.md), 배포 규칙은 [`../../rules/01-deploy-and-verify.md`](../../rules/01-deploy-and-verify.md), DOM·상수 사실은 [`../../../AGENTS.md`](../../../AGENTS.md).
+**언제**: `index.html`·`css/joshua-run.css`·`js/*.js`를 고친 직후(로컬), `main`에 올린 직후(라이브). 디자인 불변식은 [`../../rules/00-design-ui.md`](../../rules/00-design-ui.md), 배포 규칙은 [`../../rules/01-deploy-and-verify.md`](../../rules/01-deploy-and-verify.md), DOM·상수 사실은 [`../../../AGENTS.md`](../../../AGENTS.md).
 
 **절대 규칙**: 검증 스크립트와 스크린샷은 저장소 **밖** 임시 폴더(`/tmp/verify390-jr/…`)에 만들고 **커밋하지 않는다**.
 
@@ -175,7 +175,7 @@ python3 /tmp/verify390-jr/verify_jr_390.py https://githubjoshuapark.github.io/Jo
 
 ## 4. 배포 후 라이브 검증
 
-1. 같은 스크립트에 라이브 URL을 넘긴다. 응답 HTML 바이트 수·MD5를 로컬 `index.html`과 비교한다(→ `../../rules/01-deploy-and-verify.md` E).
+1. 같은 스크립트에 라이브 URL을 넘긴다. 응답 HTML 바이트 수·MD5를 로컬 `index.html`과 비교하고, `css/joshua-run.css`·`js/*.js` 6개도 HTTP 200 + 로컬 MD5 일치를 확인한다(→ `../../rules/01-deploy-and-verify.md` E). `js/*.js`가 하나라도 404면 분리 구조에서는 게임이 부팅되지 않으므로 콘솔 에러·실패 요청 0건을 함께 본다.
 2. 서비스 워커가 없으므로 캐시 문제는 브라우저/PWA HTTP 캐시뿐이다. 옛 화면이면 새 컨텍스트로 다시 연다. 사용자에게는 홈 화면 앱을 완전히 닫았다 다시 열도록 안내.
 
 ## 5. 자주 막히는 지점
@@ -185,3 +185,4 @@ python3 /tmp/verify390-jr/verify_jr_390.py https://githubjoshuapark.github.io/Jo
 - **배경(월페이퍼) 유무**: 새 컨텍스트에는 월페이퍼가 없어 `#prompt-wp-modal`이 뜬다. 스크립트가 조건부로 `#btn-prompt-go`를 누른다.
 - **`entities-layer` 자식**: 풀 노드는 위치가 화면 밖일 수 있으므로 넘침 검사에서 제외한다(스크립트가 `closest('#entities-layer')`를 무시).
 - **`createElement` 카운터**: 플레이 시작 직후에 설치하면 스폰·HUD 갱신이 전부 풀을 쓰는지 정확히 잡힌다. 시작 버튼/모달 클릭 전에 설치하면 UI 생성이 섞이므로 반드시 `play_screen_active` 확인 뒤에 설치한다.
+- **분리 구조의 전역 진단(2026-12-21~)**: JS 6개가 전역 스코프를 공유하므로 Playwright `evaluate`에서 `window.__jrState()`(읽기 전용 스냅샷: screen·level·viewMode·entities 등)와 `GameState`·`triggerGameOver()`를 직접 읽고 호출할 수 있다. 3D 전환은 플레이 중 `GameState.elapsedActive = 74.9`로 두면 다음 프레임에 레벨 6 → `z3d`로 실제 전환된다(`jr_target_v1="10"` 필요).
