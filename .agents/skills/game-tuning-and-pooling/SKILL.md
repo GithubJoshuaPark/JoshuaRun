@@ -1,6 +1,6 @@
 ---
 name: game-tuning-and-pooling
-description: Joshua Run의 단일 index.html에서 상수·스폰·오브젝트 풀(고정 322노드, 플레이 중 createElement 0건)·ResizeObserver 치수 캐시·translate3d·2D↔3D Z축 레이싱·환경/날씨/바이옴을 안전하게 튜닝하고, 세로 390×844 & 가로 844×390에서 검증한 뒤 배포·대시보드 동기화까지 하는 레시피.
+description: Joshua Run의 index.html + css/ + js/ 6모듈 구조에서 상수·스폰·오브젝트 풀(고정 322노드, 플레이 중 createElement 0건)·ResizeObserver 치수 캐시·translate3d·2D↔3D Z축 레이싱·환경/날씨/바이옴을 안전하게 튜닝하고, 세로 390×844 & 가로 844×390에서 검증한 뒤 배포·대시보드 동기화까지 하는 레시피.
 ---
 
 # game-tuning-and-pooling — 게임 튜닝 · 풀링 · 2D↔3D 작업 레시피
@@ -9,7 +9,7 @@ description: Joshua Run의 단일 index.html에서 상수·스폰·오브젝트 
 **먼저 읽는다**: [`../../../AGENTS.md`](../../../AGENTS.md) §3(상태·상수·풀링·치수 캐시·2D↔3D·DOM), [`../../rules/00-design-ui.md`](../../rules/00-design-ui.md), [`../../rules/01-deploy-and-verify.md`](../../rules/01-deploy-and-verify.md).
 
 **철칙**
-1. `index.html`은 **단일 파일**이다. 빌드·테스트가 없으니 수정→실화면 검증이 유일한 안전망이다.
+1. **무빌드 정적 분리 구조**다 — 마크업은 `index.html`, 스타일은 `css/joshua-run.css`, 로직은 `js/` 6모듈(로드 순서·역할 경계는 `AGENTS.md` §2.1). 클래식 스크립트가 전역 스코프를 공유하므로 새 전역 이름을 함부로 만들지 않고, 빌드·테스트가 없으니 수정→실화면 검증이 유일한 안전망이다.
 2. **플레이 중 `createElement` 0건** — 새 엔티티는 반드시 기존 풀에서 꺼내 쓴다.
 3. **게임 루프에서 레이아웃 읽기 금지** — `stageMetrics`(ResizeObserver 캐시)를 쓴다.
 4. 위치 이동은 `translate3d`, 이펙트 수명은 `FX_TIMING` 타이머로 회수(`hidePoolEl`).
@@ -20,16 +20,16 @@ description: Joshua Run의 단일 index.html에서 상수·스폰·오브젝트 
 ## 1. 코드 위치 찾기 (줄 번호는 변한다 — 이름으로 grep)
 
 ```bash
-grep -n "const GameState" index.html
-grep -n "const POOL_SIZES\|const OBS_DEFS\|const POWERUP_DEFS\|const FX_TIMING" index.html
-grep -n "function initPools\|function initZombieChasers\|function acquire\|function release\|function hidePoolEl" index.html
-grep -n "function spawnObstacle\|function spawnPowerup\|function spawnCollectible\|function spawnSparkBurst" index.html
-grep -n "function syncStageMetrics\|function initStageMetricsSync\|const stageMetrics" index.html
-grep -n "function viewModeForLevel\|function zRunEnabled\|function applyViewMode\|function switchViewMode\|function updateZ3d\|function renderZ3d" index.html
-grep -n "const ENV_CYCLE\|const WEATHER_CYCLE\|const BIOMES\|function setBiome\|function applyEnvWeather" index.html
-grep -n "function gameLoop\|function startRun\|function triggerGameOver\|function triggerSuccess\|function reviveRun" index.html
-grep -n "const STORAGE = {" index.html
-grep -n "document.createElement" index.html        # 부팅/설정 UI 외에 없어야 한다
+grep -rn "const GameState" js/                          # js/jr-config-i18n.js
+grep -rn "const POOL_SIZES\|const OBS_DEFS\|const POWERUP_DEFS\|const FX_TIMING" js/   # jr-config-i18n.js
+grep -rn "function initPools\|function initZombieChasers\|function acquire\|function release\|function hidePoolEl" js/   # jr-engine.js
+grep -rn "function spawnObstacle\|function spawnPowerup\|function spawnCollectible\|function spawnSparkBurst" js/      # jr-engine.js
+grep -rn "function syncStageMetrics\|function initStageMetricsSync\|const stageMetrics" js/                           # jr-engine.js
+grep -rn "function viewModeForLevel\|function zRunEnabled\|function applyViewMode\|function switchViewMode\|function updateZ3d\|function renderZ3d" js/   # jr-zrun-weather.js
+grep -rn "const ENV_CYCLE\|const WEATHER_CYCLE\|const BIOMES\|function setBiome\|function applyEnvWeather" js/       # BIOMES만 jr-dom-ui.js
+grep -rn "function gameLoop\|function startRun\|function triggerGameOver\|function triggerSuccess\|function reviveRun" js/   # jr-engine.js
+grep -rn "const STORAGE = {" js/                          # jr-config-i18n.js
+grep -rn "document.createElement" js/                    # 부팅/설정 UI 외에 없어야 한다
 ```
 
 ## 2. 변경 계획 표를 먼저 만든다 (한 단계 = 한 변경)
@@ -98,10 +98,10 @@ grep -n "document.createElement" index.html        # 부팅/설정 UI 외에 없
   ```bash
   rm -rf /tmp/jr-fast && mkdir -p /tmp/jr-fast && cp -r <repo>/* /tmp/jr-fast/
   # 임시 복사본에서만: 레벨 간격 15 → 1 (두 곳: gameLoop의 newLevel, 필요 시 표시 로직)
-  sed -i 's/elapsedActive \/ 15/elapsedActive \/ 1/g' /tmp/jr-fast/index.html
+  sed -i 's/elapsedActive \/ 15/elapsedActive \/ 1/g' /tmp/jr-fast/js/jr-engine.js   # 2026-12-21 분리 이후 레벨 계산은 jr-engine.js에 있다
   (cd /tmp/jr-fast && python3 -m http.server 8100 &) ; # 8100에서 390×844로 플레이 → L6에서 data-view=z3d, L11에서 2d 복귀 확인
   ```
-  임시 복사본은 검증 후 지우고 **원본 `index.html`에는 절대 반영하지 않는다.**
+  임시 복사본은 검증 후 지우고 **원본 `js/jr-engine.js`(또는 어떤 저장소 파일)에도 절대 반영하지 않는다.** 분리 구조에서는 원본을 건드리지 않고 Playwright에서 플레이 중 `GameState.elapsedActive = 74.9`(`jr_target_v1="10"`)로 레벨 6 전환을 바로 확인할 수도 있다.
 
 ## 7. 검증 → 배포 → 대시보드 동기화
 
@@ -114,6 +114,8 @@ grep -n "document.createElement" index.html        # 부팅/설정 UI 외에 없
 
 ```text
 - [ ] 변경 계획 표(단계·대상·검증)를 먼저 만들었다
+- [ ] 변경을 AGENTS.md §2.1 모듈 경계에 맞는 파일에 넣었다 (상수는 jr-config-i18n.js, 오디오는 jr-audio.js, Z런·날씨는 jr-zrun-weather.js, 엔진은 jr-engine.js, 이벤트/부팅은 jr-boot.js, 마크업은 index.html, 스타일은 css/joshua-run.css)
+- [ ] 새 전역 이름(최상위 const/let/function)이 기존 289개 선언·window 속성과 충돌하지 않는다
 - [ ] 수치는 상수로만 바꿨고 AGENTS.md 상수 표를 갱신했다
 - [ ] 새 엔티티/이펙트는 pools에 추가하고 acquire/release만 사용한다 (createElement 0)
 - [ ] 풀 노드 수 공식과 AGENTS.md §3.3 숫자가 일치한다
