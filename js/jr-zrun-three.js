@@ -1,6 +1,6 @@
-// ===== Joshua Run · jr-zrun-three.js — Phase 3: planar reflection · ambient 3D particles · volumetric light shafts =====
+// ===== Joshua Run · jr-zrun-three.js — Phase 4 (12/12): speed-linked radial motion blur · cinematic ACES color grade =====
 // ES module (loaded with <script type="module"> after the 6 classic scripts). Provides window.JoshuaRunGL:
-//   isAvailable() / isActive() / renderFrame(now) / getInfo() / simulateContextLoss() / forceFallback(reason)
+//   isAvailable() / isActive() / renderFrame(now) / getInfo() / simulateContextLoss() / forceFallback(reason) / setBoostBlur(amount)
 // Phase 1 scope: ① procedural noise albedo/height (tileable fBM, offscreen canvas) · ② Sobel normal maps with
 // 3-lane track grooves · ③ roughness map (ice 0.08–0.20 / snow 0.72–0.92 / tracks·road·rock 0.85–0.96).
 // Phase 2 scope: chubby vinyl-toy runner (glass face dome · pom-pom beanie · ear muffs · scarf tail) · beveled gold
@@ -11,11 +11,19 @@
 // ice mask overlay) · ⑨ environment 3D particle pools (snowfall / golden sand dust / fireflies / pollen, 220–300 reused) +
 // 48-particle footstep & landing splash · ⑩ volumetric god-ray shafts (6 additive ShaderMaterial beams, env colours) +
 // night street-lamp halo cones. All textures/buffers/render targets are created once at boot (0 DOM creation during play).
+// Phase 4 scope (finale, 12/12): ⑪ speed-linked radial / zoom motion blur (7 taps around the vanishing point with an inner
+// safe-radius mask that keeps the runner & face crisp; strength driven by the real game speed / boostTimer / turbo /
+// jump vertical speed, 0.002–0.005 base → 0.028 on boost) + faint boost speed-line rim vignette · ⑫ cinematic colour
+// grade inside the same fragment shader (exposure + ACES Filmic tone map → sRGB → S-curve contrast → saturation →
+// luminance-preserving split-tone tint per environment + vignette; centre protection keeps the runner's skin tone
+// natural). One integrated post-process pass: offscreen WebGLRenderTarget (drawing-buffer size, dpr safe cap, HDR half
+// float when available) → fullscreen quad (OrthographicCamera + ShaderMaterial). Any failure in the pass falls straight
+// back to a direct renderer.render(scene, camera).
 // The existing 2D Canvas Z-run renderer stays intact and is the automatic fallback (zero black screen).
 
 import * as THREE from 'three';
 
-const JR_GL_VERSION = 'phase3-1.0';
+const JR_GL_VERSION = 'phase4-1.0';
 
 // ---------- world mapping (read-only view over the classic global game state) ----------
 const GL_ROAD_W = 5.0;
@@ -616,6 +624,14 @@ let volEnabled = false;
 let volShared = null, lampConeShared = null;
 let shaftDir = null, shaftCam = null, shaftBottom = null, shaftTop = null, shaftMid = null, shaftX = null, shaftZ = null, shaftMat4 = null;
 
+// Phase 4 state — ⑪ radial motion blur · ⑫ cinematic ACES colour grade (single post-process pass)
+let ppRT = null, ppMat = null, ppScene = null, ppCam = null, ppQuad = null;
+let ppEnabled = false, ppFailed = false, ppRenderedCount = 0;
+let ppRTW = 0, ppRTH = 0, ppSamples = 0, ppHalfFloat = false, ppSoftwareGL = false;
+let ppGradeEnv = '', ppLastError = '';
+let ppSizeVec = null;
+let ppSpeed = 0, ppBlur = 0.002, ppBoost = 0, ppExternalBoost = 0, ppLastNow = 0;
+
 // ============================================================================
 // Public adapter — window.JoshuaRunGL
 // ============================================================================
@@ -654,8 +670,11 @@ function renderFrame(nowArg) {
     const env = (ENV_CFG[GameState.biomeEnv]) ? GameState.biomeEnv : 'day';
     if (env !== currentEnv) applyEnv(env);
     updateScene(now);
-    renderReflection();
-    renderer.render(scene, camera);
+    // First frame: skip the mirror pass so the shadow map settles first. three r185 maps the requested
+    // PCFSoftShadowMap → PCFShadowMap inside the first shadow render and recompiles every material; rendering to a
+    // render target before that would cache a non-PCF shader variant for render targets (GL sampler mismatch).
+    if (renderCount > 0) renderReflection();
+    renderMainPass();
     renderCount++;
     if (!activeFlag) {
       activeFlag = true;
@@ -835,6 +854,32 @@ function getInfo() {
       lampCones: lampCones.length,
       lampConesVisible: lampCones.filter(function (c) { return c.visible; }).length
     },
+    postProcess: {
+      enabled: !!(ppEnabled && !ppFailed && ppRT && ppMat),
+      failed: ppFailed,
+      blurStrength: Math.round(ppBlur * 10000) / 10000,
+      boostFactor: Math.round(ppBoost * 10000) / 10000,
+      gradeEnv: ppGradeEnv || currentEnv,
+      toneMapping: 'aces',
+      vignette: (POST_GRADE_CFG[currentEnv] || POST_GRADE_CFG.day).vignette,
+      rtSize: [ppRTW, ppRTH],
+      speed: Math.round(ppSpeed),
+      samples: ppSamples,
+      hdrRT: ppHalfFloat,
+      renderedCount: ppRenderedCount,
+      safeRadius: POST_SAFE_RADIUS,
+      blurCenter: [POST_CENTER_X, POST_CENTER_Y],
+      grade: (function () {
+        const g = POST_GRADE_CFG[currentEnv] || POST_GRADE_CFG.day;
+        return {
+          exposure: Math.round((ENV_CFG[currentEnv] || ENV_CFG.day).exposure * g.exposureMul * 1000) / 1000,
+          contrast: g.contrast, saturation: g.saturation, tintStrength: g.tintStrength,
+          shadowTint: g.shadowTint, highlightTint: g.highlightTint
+        };
+      })(),
+      externalBoost: Math.round(ppExternalBoost * 1000) / 1000,
+      lastError: ppLastError
+    },
     counts: {
       sceneChildren: scene ? scene.children.length : 0,
       poolMeshes: pools ? pools.allMeshes.length : 0,
@@ -850,7 +895,8 @@ window.JoshuaRunGL = {
   renderFrame,
   getInfo,
   simulateContextLoss,
-  forceFallback
+  forceFallback,
+  setBoostBlur
 };
 
 // ============================================================================
@@ -962,6 +1008,8 @@ function resizeIfNeeded(w, h) {
   camera.updateProjectionMatrix();
   // ⑨ point-sprite sizing: device pixels per world unit at distance 1
   particlePxPerUnit = Math.round((h * dpr) / (2 * Math.tan(camera.fov * Math.PI / 360)));
+  // ⑪⑫ post-process RT follows the drawing-buffer size (resize-safe)
+  resizePostRT();
 }
 
 // ---------- ④ AO texture (radial alpha gradient · multi-layer penumbra) ----------
@@ -2257,7 +2305,9 @@ void main() {
   float fres = pow(1.0 - ndv, uFresPow);
   float ang = mix(uEdge, 1.0, fres);
   vec3 refl = texture2D(uReflTex, clamp(ruv, 0.002, 0.998)).rgb;
-  refl = pow(max(refl, 0.0), vec3(0.4545));
+  // Phase 4: the reflection target holds linear radiance and the post-process pass now applies ACES + sRGB
+  // to the whole frame, so the mirror sample is blended in linear space (no gamma pre-encode).
+  refl = max(refl, 0.0);
   float a = clamp(uStrength * uGain * mask * ang * inb, 0.0, 0.92);
   vec3 col = refl * uTint;
   col = mix(col, vec3(1.0, 0.86, 0.66), clamp(uMirage * (0.35 + 0.65 * fres), 0.0, 1.0));
@@ -2341,7 +2391,149 @@ void main() {
   gl_FragColor = vec4(uColor, clamp(a, 0.0, 1.0));
 }`;
 
+// ============================================================================
+// Phase 4 — ⑪ speed-linked radial motion blur · ⑫ cinematic ACES colour grade
+// Single integrated post-process pass: scene → offscreen WebGLRenderTarget → fullscreen quad (OrthographicCamera +
+// ShaderMaterial). RT + quad + material are created once at boot (zero DOM creation during play).
+// ============================================================================
+const POST_CENTER_X = 0.5;          // radial blur centre (vanishing point just ahead of the runner)
+const POST_CENTER_Y = 0.5;
+const POST_SAFE_RADIUS = 0.185;     // inner safe circle — runner + face stay crisp
+const POST_SAFE_SOFT = 0.155;       // soft falloff toward the outer area
+const POST_BLUR_BASE_LO = 0.002;    // normal running (speed 240 px/s)
+const POST_BLUR_BASE_HI = 0.005;    // top base speed (470 px/s)
+const POST_BLUR_BOOST = 0.023;      // + boost → up to 0.028
+const POST_BLUR_MAX = 0.028;
+const POST_SPEED_MIN = 240;
+const POST_SPEED_MAX = 620;         // 470 × 1.12 turbo × 1.45 boost ≈ 763 → clamped to 1
+const POST_RT_MAX_DIM = 2560;       // dpr-safe cap on the offscreen target's longest side
+
+// ⑫ per-environment LUT tint (vectors are display-space RGB in 0..1)
+const POST_GRADE_CFG = {
+  day:    { exposureMul: 1.02, contrast: 1.05, saturation: 1.12, tintStrength: 0.07, vignette: 0.16,
+            shadowTint: [0.84, 0.92, 1.00], highlightTint: [1.00, 0.96, 0.85], rimColor: [1.00, 0.95, 0.78] },
+  night:  { exposureMul: 1.02, contrast: 1.08, saturation: 1.05, tintStrength: 0.17, vignette: 0.30,
+            shadowTint: [0.29, 0.33, 0.84], highlightTint: [0.56, 0.96, 1.00], rimColor: [0.50, 0.92, 1.00] },
+  desert: { exposureMul: 1.00, contrast: 1.08, saturation: 1.07, tintStrength: 0.17, vignette: 0.24,
+            shadowTint: [0.42, 0.29, 0.79], highlightTint: [1.00, 0.77, 0.55], rimColor: [1.00, 0.81, 0.60] },
+  winter: { exposureMul: 1.02, contrast: 1.06, saturation: 1.03, tintStrength: 0.11, vignette: 0.20,
+            shadowTint: [0.77, 0.86, 1.00], highlightTint: [1.00, 0.94, 0.82], rimColor: [0.91, 0.96, 1.00] }
+};
+
+const POST_VS = `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}`;
+
+const POST_FS = `
+uniform sampler2D uScene;
+uniform vec2 uResolution;
+uniform vec2 uCenter;
+uniform float uBlurStrength;
+uniform float uBoost;
+uniform float uSafeRadius;
+uniform float uSafeSoft;
+uniform float uExposure;
+uniform float uContrast;
+uniform float uSaturation;
+uniform vec3 uShadowTint;
+uniform vec3 uHighlightTint;
+uniform float uTintStrength;
+uniform float uVignette;
+uniform vec3 uRimColor;
+uniform float uTime;
+varying vec2 vUv;
+
+vec3 RRTAndODTFit(vec3 v) {
+  vec3 a = v * (v + 0.0245786) - 0.000090537;
+  vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
+  return a / b;
+}
+// ACES Filmic (same fit three.js uses) with exposure built in
+vec3 acesFilmic(vec3 color) {
+  const mat3 ACESInputMat = mat3(
+    vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383),
+    vec3(0.04823, 0.01566, 0.83777)
+  );
+  const mat3 ACESOutputMat = mat3(
+    vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276),
+    vec3(-0.07367, -0.00605, 1.07602)
+  );
+  color *= uExposure / 0.6;
+  color = ACESInputMat * color;
+  color = RRTAndODTFit(color);
+  color = ACESOutputMat * color;
+  return clamp(color, 0.0, 1.0);
+}
+vec3 linearToSRGB(vec3 c) {
+  vec3 lo = c * 12.92;
+  vec3 hi = 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055;
+  return mix(lo, hi, step(vec3(0.0031308), c));
+}
+
+void main() {
+  float aspect = uResolution.x / max(uResolution.y, 1.0);
+  vec2 d = (vUv - uCenter) * vec2(aspect, 1.0);
+  float dist = length(d);
+
+  // ⑪ radial / zoom blur — 7 taps pulled toward the vanishing point, masked to the outer area
+  float mask = smoothstep(uSafeRadius, uSafeRadius + uSafeSoft, dist);
+  float blur = uBlurStrength * mask;
+  vec3 acc = vec3(0.0);
+  float wsum = 0.0;
+  for (int i = 0; i < 7; i++) {
+    float t = float(i) / 6.0;
+    float scale = 1.0 - t * blur;
+    vec2 uv = uCenter + (vUv - uCenter) * scale;
+    float w = 1.0 - t * 0.30;
+    acc += texture2D(uScene, clamp(uv, vec2(0.0005), vec2(0.9995))).rgb * w;
+    wsum += w;
+  }
+  vec3 col = acc / wsum;
+
+  // ⑫ cinematic grade — exposure + ACES Filmic → sRGB → S-curve contrast → saturation → split tint
+  col = acesFilmic(col);
+  col = linearToSRGB(col);
+  col = clamp((col - 0.5) * uContrast + 0.5, 0.0, 1.0);
+  float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  col = clamp(mix(vec3(luma), col, uSaturation), 0.0, 1.0);
+
+  luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  float shadowW = smoothstep(0.50, 0.06, luma);
+  float highW = smoothstep(0.52, 0.96, luma);
+  float centerProtect = mix(0.45, 1.0, mask);      // runner face keeps a natural skin tone
+  float tAmt = uTintStrength * centerProtect;
+  vec3 lumaV = vec3(0.2126, 0.7152, 0.0722);
+  vec3 shT = uShadowTint * (luma / max(dot(uShadowTint, lumaV), 0.001));
+  vec3 hiT = uHighlightTint * (luma / max(dot(uHighlightTint, lumaV), 0.001));
+  col = mix(col, clamp(shT, 0.0, 1.0), shadowW * tAmt);
+  col = mix(col, clamp(hiT, 0.0, 1.0), highW * tAmt);
+
+  // vignette + faint boost speed-line rim
+  float maxR = length(vec2(aspect * 0.5, 0.5));
+  float r = clamp(dist / maxR, 0.0, 1.0);
+  col *= 1.0 - smoothstep(0.52, 1.0, r) * uVignette;
+  float rim = smoothstep(0.55, 1.0, r) * uBoost;
+  if (rim > 0.001) {
+    float ang = atan(d.y, d.x + 1e-5);
+    float a01 = (ang / 6.2831853 + 0.5) * 72.0;
+    float cell = floor(a01);
+    float frac = fract(a01);
+    float h = fract(sin(cell * 127.1 + 31.7) * 43758.5453);
+    float flick = 0.55 + 0.45 * sin(uTime * (7.0 + h * 10.0) + cell * 2.3);
+    float line = smoothstep(0.30, 0.50, frac) * (1.0 - smoothstep(0.50, 0.70, frac));
+    float streak = line * step(0.52, h) * flick * smoothstep(0.55, 1.0, r);
+    col = mix(col, clamp(col + uRimColor, 0.0, 1.0), clamp(streak * rim * 0.32, 0.0, 0.30));
+  }
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}`;
+
 function buildAtmosphere() {
+  try { buildPostProcess(); } catch (e0) {
+    ppEnabled = false; ppFailed = true; ppMat = null; ppRT = null; ppScene = null; ppQuad = null;
+  }
   try { buildReflection(); } catch (e) {
     reflEnabled = false; reflFailed = true; reflMat = null; reflOverlay = null; reflRT = null;
   }
@@ -2352,6 +2544,175 @@ function buildAtmosphere() {
     volGroup = null; volShafts = []; lampCones = []; volEnabled = false;
   }
   atmosphereReady = true;
+}
+
+// ---------- Phase 4 — ⑪⑫ build the offscreen RT + fullscreen quad (boot only) ----------
+function buildPostProcess() {
+  const gl = renderer.getContext();
+  let hasHalf = false, rendStr = '';
+  try {
+    hasHalf = !!(gl.getExtension('EXT_color_buffer_half_float') || gl.getExtension('EXT_color_buffer_float'));
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    rendStr = String((dbg && gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || '');
+  } catch (e) { hasHalf = false; rendStr = ''; }
+  ppHalfFloat = hasHalf;
+  ppSoftwareGL = /swiftshader|llvmpipe|software|swangle/i.test(rendStr);
+  ppSamples = ppSoftwareGL ? 0 : 4; // MSAA on real GPUs only — keeps the CPU renderer usable
+
+  ppSizeVec = new THREE.Vector2();
+  renderer.getDrawingBufferSize(ppSizeVec);
+  let rw = Math.max(2, Math.round(ppSizeVec.x || 2));
+  let rh = Math.max(2, Math.round(ppSizeVec.y || 2));
+  const mx = Math.max(rw, rh);
+  if (mx > POST_RT_MAX_DIM) { const s = POST_RT_MAX_DIM / mx; rw = Math.max(2, Math.round(rw * s)); rh = Math.max(2, Math.round(rh * s)); }
+  ppRT = new THREE.WebGLRenderTarget(rw, rh, {
+    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+    format: THREE.RGBAFormat, type: ppHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
+    depthBuffer: true, stencilBuffer: false, generateMipmaps: false, samples: ppSamples
+  });
+  ppRT.texture.colorSpace = THREE.NoColorSpace; // raw linear scene radiance (tone mapping happens in POST_FS)
+  ppRT.texture.wrapS = THREE.ClampToEdgeWrapping;
+  ppRT.texture.wrapT = THREE.ClampToEdgeWrapping;
+  ppRTW = rw; ppRTH = rh;
+
+  ppMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uScene: { value: ppRT.texture },
+      uResolution: { value: new THREE.Vector2(rw, rh) },
+      uCenter: { value: new THREE.Vector2(POST_CENTER_X, POST_CENTER_Y) },
+      uBlurStrength: { value: POST_BLUR_BASE_LO },
+      uBoost: { value: 0 },
+      uSafeRadius: { value: POST_SAFE_RADIUS },
+      uSafeSoft: { value: POST_SAFE_SOFT },
+      uExposure: { value: 1.0 },
+      uContrast: { value: 1.05 },
+      uSaturation: { value: 1.0 },
+      uShadowTint: { value: new THREE.Vector3(1, 1, 1) },
+      uHighlightTint: { value: new THREE.Vector3(1, 1, 1) },
+      uTintStrength: { value: 0 },
+      uVignette: { value: 0.18 },
+      uRimColor: { value: new THREE.Vector3(1, 1, 1) },
+      uTime: { value: 0 }
+    },
+    vertexShader: POST_VS,
+    fragmentShader: POST_FS,
+    depthTest: false, depthWrite: false,
+    transparent: false, blending: THREE.NoBlending, fog: false, toneMapped: false
+  });
+  ppScene = new THREE.Scene();
+  ppCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  ppQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), ppMat);
+  ppQuad.frustumCulled = false;
+  ppScene.add(ppQuad);
+  ppEnabled = true;
+  ppFailed = false;
+  ppRenderedCount = 0;
+  ppLastError = '';
+  applyPostEnv(currentEnv || 'day');
+}
+
+// resize-safe RT update (called from resizeIfNeeded when stage size or dpr changes)
+function resizePostRT() {
+  if (!ppRT || ppFailed || !ppEnabled) return;
+  try {
+    if (!ppSizeVec) ppSizeVec = new THREE.Vector2();
+    renderer.getDrawingBufferSize(ppSizeVec);
+    let rw = Math.max(2, Math.round(ppSizeVec.x || 0));
+    let rh = Math.max(2, Math.round(ppSizeVec.y || 0));
+    const mx = Math.max(rw, rh);
+    if (mx > POST_RT_MAX_DIM) { const s = POST_RT_MAX_DIM / mx; rw = Math.max(2, Math.round(rw * s)); rh = Math.max(2, Math.round(rh * s)); }
+    if (rw === ppRTW && rh === ppRTH) return;
+    ppRT.setSize(rw, rh);
+    ppRTW = rw; ppRTH = rh;
+    if (ppMat) ppMat.uniforms.uResolution.value.set(rw, rh);
+  } catch (e) {
+    ppFailed = true; ppEnabled = false; ppMat = null; ppRT = null;
+    ppLastError = String((e && e.message) || e);
+  }
+}
+
+// ⑫ env-specific grade uniforms (exposure × env exposure, S-curve, saturation, split-tone tint, vignette)
+function applyPostEnv(env) {
+  if (!ppMat) return;
+  const e = ENV_CFG[env] ? env : 'day';
+  const g = POST_GRADE_CFG[e] || POST_GRADE_CFG.day;
+  const cfg = ENV_CFG[e];
+  const u = ppMat.uniforms;
+  u.uExposure.value = cfg.exposure * g.exposureMul;
+  u.uContrast.value = g.contrast;
+  u.uSaturation.value = g.saturation;
+  u.uShadowTint.value.set(g.shadowTint[0], g.shadowTint[1], g.shadowTint[2]);
+  u.uHighlightTint.value.set(g.highlightTint[0], g.highlightTint[1], g.highlightTint[2]);
+  u.uTintStrength.value = g.tintStrength;
+  u.uVignette.value = g.vignette;
+  u.uRimColor.value.set(g.rimColor[0], g.rimColor[1], g.rimColor[2]);
+  ppGradeEnv = e;
+}
+
+// ⑪ per-frame blur strength from the real game speed · boostTimer · turbo · runnerVy (jump)
+function updatePost(t, nowMs) {
+  if (!ppMat) return;
+  let dt = (nowMs - ppLastNow) * 0.001;
+  ppLastNow = nowMs;
+  if (!(dt > 0)) dt = 0.016;
+  if (dt > 0.05) dt = 0.05;
+
+  let sp = 0;
+  try { sp = (typeof getCurrentSpeed === 'function') ? getCurrentSpeed() : 0; } catch (e) { sp = 0; }
+  if (!(sp > 0)) sp = POST_SPEED_MIN;
+  ppSpeed = sp;
+  const speedNorm = clamp01((sp - POST_SPEED_MIN) / (POST_SPEED_MAX - POST_SPEED_MIN));
+
+  // boost target: ⚡ boostTimer (1.0) · turbo mode (0.45) · optional external hook (setBoostBlur)
+  let boostTarget = 0;
+  if (typeof boostTimer === 'number' && boostTimer > 0) boostTarget = 1;
+  else if (GameState.turboActive) boostTarget = 0.45;
+  const ext = clamp01(ppExternalBoost);
+  if (ext > boostTarget) boostTarget = ext;
+  ppBoost += (boostTarget - ppBoost) * (1 - Math.exp(-dt * 9));
+  if (ppBoost < 0.0005 && boostTarget === 0) ppBoost = 0;
+
+  const vy = (typeof runnerVy === 'number') ? Math.abs(runnerVy) : 0;
+  const jumpF = clamp01(vy / 950);
+  const baseBlur = mix(POST_BLUR_BASE_LO, POST_BLUR_BASE_HI, speedNorm);
+  const blur = clamp(baseBlur + ppBoost * POST_BLUR_BOOST + jumpF * 0.0025, POST_BLUR_BASE_LO, POST_BLUR_MAX);
+  ppBlur = blur;
+
+  const u = ppMat.uniforms;
+  u.uBlurStrength.value = blur;
+  u.uBoost.value = ppBoost;
+  u.uTime.value = t;
+}
+
+// minimal helper hook — external boost amount 0..1 (null/undefined clears it)
+function setBoostBlur(amount) {
+  if (amount === null || amount === undefined) {
+    ppExternalBoost = 0;
+  } else {
+    const v = Number(amount);
+    ppExternalBoost = isFinite(v) ? clamp(v, 0, 1) : 0;
+  }
+  return ppBlur;
+}
+
+// main pass: scene → ppRT → fullscreen quad (any failure falls straight back to a direct render)
+function renderMainPass() {
+  if (ppEnabled && !ppFailed && ppRT && ppMat && ppScene && ppCam) {
+    try {
+      renderer.setRenderTarget(ppRT);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      renderer.render(ppScene, ppCam);
+      ppRenderedCount++;
+      return;
+    } catch (e) {
+      ppFailed = true;
+      ppEnabled = false;
+      ppLastError = String((e && e.message) || e);
+      try { renderer.setRenderTarget(null); } catch (e2) { /* ignore */ }
+    }
+  }
+  renderer.render(scene, camera);
 }
 
 function buildReflection() {
@@ -2944,6 +3305,8 @@ function applyEnv(env) {
 
   // ⑦⑨⑩ Phase 3 env switch (uniforms / particle seed / shaft orientation only — no allocation, no DOM)
   applyAtmosphereEnv(currentEnv);
+  // ⑫ Phase 4 grade LUT tint per env (no allocation, no DOM)
+  applyPostEnv(currentEnv);
 }
 
 // ============================================================================
@@ -3327,6 +3690,7 @@ function updateScene(now) {
   updateEntities(t, now);
   updateZombies(t);
   updateAtmosphere(t, now);
+  updatePost(t, now);
 }
 
 // ============================================================================
