@@ -1,7 +1,8 @@
 # AGENTS.md — Joshua Run 정본 지침서
 
-> 최종 확인: 2026-12-21 (KST) · 대상 저장소: `GithubJoshuaPark/JoshuaRun` (`main`, GitHub Pages 루트 배포) · 로컬 폴더 `JoshuaRun/`
+> 최종 확인: 2026-12-28 (KST) · 대상 저장소: `GithubJoshuaPark/JoshuaRun` (`main`, GitHub Pages 루트 배포) · 로컬 폴더 `JoshuaRun/`
 > 2026-12-21 PR #1(`dev` → `main`): 단일 `index.html`을 `index.html`(마크업) + `css/joshua-run.css` + `js/` 6모듈로 분리했다. 코드·CSS 내용은 분리 전과 동일하다.
+> 2026-12-28 Phase 1(`dev` → `main` PR): 3D Z런 렌더러에 **Three.js WebGL 코어**(`js/jr-zrun-three.js`, 로컬 `js/vendor/three.module.min.js` + `three.core.min.js` · r185) · ① 프로시저럴 노이즈 · ② Sobel 노멀 맵 · ③ 러프니스 맵을 추가했다. 기존 클래식 `<script defer>` 6줄 순서·내용은 그대로이고, `importmap` + `type="module"`은 그 아래에 붙는다. WebGL 실패/컨텍스트 손실 시 기존 `#zrun-canvas`(Canvas 2D)로 자동 폴백한다.
 > 이 문서는 **사실의 정본(아키텍처 · 게임 상수·오브젝트 풀 · 2D↔3D · DOM · 저장소 키 · 명령)**이다.
 > "반드시 지킬 규칙"은 `.agents/rules/`, "단계별 실행 레시피"는 `.agents/skills/`에 있다. 같은 내용을 여기에 복붙하지 않는다.
 
@@ -27,10 +28,10 @@
 | 저장소 | `GithubJoshuaPark/JoshuaRun` (`main`) |
 | 장르 | 얼굴 커스텀 엔드리스 러너. 2D 사이드 러너 ↔ **3D Z축 레이싱** 시점 전환, 좀비 추격, 파워업 6종, 이어하기, 환경 4종·날씨 4종 |
 | 타깃 | 모바일 세로 `390×844` 우선 + 가로 `844×390`(`@media (max-height: 500px) and (orientation: landscape), (max-height: 460px)`), 데스크톱 반응형. `manifest.orientation = portrait` |
-| 기술 스택 | **정적 HTML + CSS + Vanilla JS 6모듈** — `index.html`(마크업만, 약 360줄 · 20 KB) + `css/joshua-run.css`(약 2,805줄 · 80 KB, 분리 전 `<style>` 그대로) + `js/` 6파일(약 5,169줄 · 183 KB): `jr-config-i18n.js` · `jr-audio.js` · `jr-dom-ui.js` · `jr-zrun-weather.js` · `jr-engine.js` · `jr-boot.js`. `<script defer>` 클래식 스크립트 6개가 하나의 전역 스코프를 공유한다(로드 순서 고정). 프레임워크·번들러·빌드·외부 오디오 파일 0 |
+| 기술 스택 | **정적 HTML + CSS + Vanilla JS 6모듈 + Three.js 로컬 ES 모듈(Phase 1)** — `index.html`(마크업만, 약 360줄 · 20 KB) + `css/joshua-run.css`(약 2,805줄 · 80 KB, 분리 전 `<style>` 그대로) + `js/` 클래식 6파일(약 5,169줄 · 183 KB): `jr-config-i18n.js` · `jr-audio.js` · `jr-dom-ui.js` · `jr-zrun-weather.js` · `jr-engine.js` · `jr-boot.js` + Phase 1 ES 모듈 `js/jr-zrun-three.js` + `js/vendor/three.module.min.js`(365,552 B) · `three.core.min.js`(385,390 B) · `LICENSE`(1,081 B, 합계 **752,023 B**, three r185.0 — min 빌드를 제공하는 최신 안정판). `<script defer>` 클래식 스크립트 6개가 하나의 전역 스코프를 공유한다(로드 순서 고정). 프레임워크·번들러·빌드·외부 오디오 파일 0, CDN 의존 0 |
 | Service Worker | **없음** (`sw.js` 없음 — 오프라인 캐시 없음. docs의 한계 항목이 아직 유효) |
 | 사운드 | Web Audio API 실시간 합성(오실레이터 + 게인). 파일 0개. iOS Safari `AudioContext.resume()` 재시도 포함 |
-| 그래픽 | CSS/DOM 벡터 스티커 + `<canvas>` 2개(`#zrun-canvas` 3D Z축 레이싱, `#weather-canvas` 날씨 파티클) |
+| 그래픽 | CSS/DOM 벡터 스티커 + `<canvas>` 3개(`#zrun-canvas` Canvas 2D 3D Z축 레이싱(폴백 포함), `#zrun-gl-canvas` Three.js WebGL PBR (Phase 1), `#weather-canvas` 날씨 파티클). WebGL이 활성일 때만 `#zrun-gl-canvas`가 표시되고 `#zrun-canvas`는 숨는다 |
 | 기본 얼굴 | `assets/joshua-face.webp` (WebP 360×348 RGBA 컷아웃, `DEFAULT_FACE = './assets/joshua-face.webp'`) |
 | 개인정보 | 업로드한 얼굴·배경 사진은 서버로 전송하지 않고 `localStorage`에만 저장(화면 문구로 안내) |
 | 문서 | `docs/ARCHITECTURE_AND_UPGRADE.md`·`docs/COMMIT_HISTORY.md`는 **2026-12-11 1.0 시점 스냅샷**이다(현재 코드와 다름). 사실은 이 `AGENTS.md`와 실제 `index.html`·`css/`·`js/`가 정본 |
@@ -65,9 +66,14 @@ JoshuaRun/                          (저장소 루트 = 로컬 폴더 JoshuaRun/
 │   ├── jr-config-i18n.js           # ① STORAGE 키 8종 · DEFAULT_FACE · I18N · GameState · 핵심 게임 상수(물리·골드러시·풀 정의)
 │   ├── jr-audio.js                 # ② Web Audio SFX · 64스텝 BGM · iOS Safari AudioContext 언락
 │   ├── jr-dom-ui.js                # ③ DOM refs · initStars/loadSavedState · UI sync · biome · challenge · 이미지 압축 · 월페이퍼 모달 · 1080×1350 점수 카드
-│   ├── jr-zrun-weather.js          # ④ 4.0 5레벨 2D↔3D Z축 레이싱 캔버스 · 환경 4종·날씨 파티클 엔진 · window.__jrState 진단 스냅샷
+│   ├── jr-zrun-weather.js          # ④ 4.0 5레벨 2D↔3D Z축 레이싱 캔버스 · 환경 4종·날씨 파티클 엔진 · renderZ3d()에서 JoshuaRunGL.renderFrame() 호출 · ?view=z3d 미리보기 · window.__jrState 진단 스냅샷
 │   ├── jr-engine.js                # ⑤ 물리·러너 · 322노드 고정 풀링(initPools/initZombieChasers) · 좀비 추격 · stomp/smash · 게임 라이프사이클 · jr_resume_v1 자동 저장/이어하기
-│   └── jr-boot.js                  # ⑥ EVENT WIRING(bindEvents) + BOOT 진입점(마지막에 부팅 호출)
+│   ├── jr-boot.js                  # ⑥ EVENT WIRING(bindEvents) + BOOT 진입점(마지막에 부팅 호출 · startZ3dPreview())
+│   ├── jr-zrun-three.js            # ★ Phase 1 ES 모듈(importmap "three") — window.JoshuaRunGL 어댑터 · Three.js WebGL 씬 · ①②③ PBR 텍스처 · 폴백
+│   └── vendor/
+│       ├── three.module.min.js     # three r185.0 build/three.module.min.js (365,552 B) — 로컬 정적 모듈(CDN 0)
+│       ├── three.core.min.js       # three r185.0 build/three.core.min.js (385,390 B) — three.module.min.js가 상대 import
+│       └── LICENSE                 # three.js MIT 라이선스 (1,081 B)
 ├── manifest.webmanifest            # name "JOSHUA RUN", start_url "./index.html", orientation portrait, theme #2a1e5c
 ├── assets/
 │   └── joshua-face.webp            # 기본 러너 얼굴 컷아웃 (360×348 RGBA)
@@ -85,10 +91,11 @@ JoshuaRun/                          (저장소 루트 = 로컬 폴더 JoshuaRun/
 
 > `docs/` 두 문서는 저장소에 추적되지 않는다(로컬 전용). 업로드 대상은 루트 파일·`assets/`·`css/`·`js/`·`.agents/`다.
 
-### 2.1 모듈 규약 (2026-12-21 분리 이후)
+### 2.1 모듈 규약 (2026-12-21 분리 이후 · 2026-12-28 Phase 1 추가)
 
-- **로드 순서 고정**: `js/jr-config-i18n.js` → `js/jr-audio.js` → `js/jr-dom-ui.js` → `js/jr-zrun-weather.js` → `js/jr-engine.js` → `js/jr-boot.js` (`index.html` `<head>`의 `<script defer>` 6줄). `defer`라 DOM 파싱 후 순서대로 실행된다.
-- **전역 스코프 공유**: 각 JS는 IIFE 없이 파일 최상위 선언(`const`/`let`/`function`)을 그대로 두고, 파일 첫 줄에 `'use strict';`를 둔다. 최상위 `const`/`let`은 전역 렉시컬 환경을, `function` 선언은 `window` 속성을 공유하므로 어느 파일에서든 서로를 참조한다. **되돌리지 말 것**: 새 IIFE·`type="module"`·중복 전역 이름 금지, 파일별 `'use strict';` 유지.
+- **로드 순서 고정**: `js/jr-config-i18n.js` → `js/jr-audio.js` → `js/jr-dom-ui.js` → `js/jr-zrun-weather.js` → `js/jr-engine.js` → `js/jr-boot.js` (`index.html` `<head>`의 `<script defer>` 6줄). `defer`라 DOM 파싱 후 순서대로 실행된다. 이 6줄은 **순서·내용 무변경**이다.
+- **Phase 1 ES 모듈(3D 전용)**: 그 아래 `<script type="importmap">{ "imports": { "three": "./js/vendor/three.module.min.js" } }</script>` + `<script type="module" src="js/jr-zrun-three.js"></script>`가 붙는다. `jr-zrun-three.js`는 `import * as THREE from 'three'`를 쓰고 `window.JoshuaRunGL`을 노출한다. 클래식 스크립트는 `window.JoshuaRunGL && ...isAvailable()` 가드로만 호출한다(모듈이 없거나 실패해도 2D로 동작). 모듈은 전역 `GameState`·`entities`·`laneX`·`runnerY`·`zRoadDist`·`runnerFaceImg`·`stageMetrics` 등을 **읽기 전용**으로 참조한다. 클래식 6파일에 새 IIFE·`type="module"`을 만들지 않는다(Phase 1 모듈 1개만 예외).
+- **전역 스코프 공유**: 각 클래식 JS는 IIFE 없이 파일 최상위 선언(`const`/`let`/`function`)을 그대로 두고, 파일 첫 줄에 `'use strict';`를 둔다. 최상위 `const`/`let`은 전역 렉시컬 환경을, `function` 선언은 `window` 속성을 공유하므로 어느 파일에서든 서로를 참조한다. **되돌리지 말 것**: 클래식 6파일에 새 IIFE·`type="module"`·중복 전역 이름 금지, 파일별 `'use strict';` 유지.
 - **부팅 호출은 `jr-boot.js`에만**: 다른 모듈 최상위에서는 선언·리터럴 초기화만 한다(다른 모듈의 함수를 최상위 초기화에서 호출하지 않는다). `bindEvents()`와 부팅 호출 16줄이 `jr-boot.js` 끝에 있다.
 - **상수 위치**: 물리·골드러시·풀 정의 상수(`RUNNER_W/H`, `GRAVITY`, `JUMP_VEL`, `DOUBLE_JUMP_VEL`, `GOLD_RUSH_START/DURATION`, `POOL_SIZES`, `FX_TIMING`, `OBS_DEFS`, `POWERUP_DEFS`, `ZOMBIE_CHASER_COUNT`)는 `jr-config-i18n.js`; `STREAK_PITCHES`·`BGM_*`는 `jr-audio.js`; `Z_*`·`ENV_CYCLE`·`WEATHER_CYCLE`·`WEATHER_MAX`·`SPLASH_MAX`·`ENV_PALETTES`는 `jr-zrun-weather.js`; `BIOMES`는 `jr-dom-ui.js`.
 - **CSS**: `css/joshua-run.css` 한 파일. 캐스케이드 순서를 지키려고 분리 전 `<style>` 내용을 바이트 그대로 옮겼다 — 규칙 순서 변경·재정렬 금지.
@@ -167,25 +174,38 @@ JoshuaRun/                          (저장소 루트 = 로컬 폴더 JoshuaRun/
 - 3D 조작: `#btn-z-left` ◀ / `#btn-z-jump` ▲ 점프 / `#btn-z-right` ▶ (`.zrun-controls`는 `mode-z3d`에서만 표시). 키보드: Space(점프), ←/→(레인), P(일시정지), M(음소거).
 - 환경·날씨: `applyEnvWeather(env, weather)`가 `data-env`/`data-weather` 설정 + `initWeatherParticles(weather)`. 바이옴은 `setBiome(level)`이 `data-biome` 설정.
 
-### 3.6 DOM 인벤토리 (ID 113개, 화면별)
+### 3.6 DOM 인벤토리 (ID 114개, 화면별)
 
 **전역**: `app` · `bg-stars` · `wp-layer-a` · `wp-layer-b` · `wp-scrim` · `zrun-palette`(오프스크린 팔레트 canvas) · `jr-toast` · `confetti-layer`.
 
 **시작 화면 (`#start-screen`)**: `btn-lang-ko` · `btn-lang-en` · `start-best-val` · `game-title` · `start-face-img` · `btn-change-face` · `btn-reset-face` · `input-runner-name` · `input-face-file` · `btn-open-wallpapers` · `wp-btn-text` · `target-pills` · `target-desc` · `btn-jr-resume` · `btn-jr-resume-text` · `btn-start-play`.
 
-**플레이 화면 (`#play-screen`)**: `fever-neon` · `speed-lines` · `gold-rush-glow` · `gold-rush-banner` · `view-shift-flash` · `view-shift-banner` · `zombie-danger-vignette` · `zombie-warning` · `turbo-edge-wrap` · `turbo-edge-fill` · `hud-score` · `hud-hearts` · `hud-level` · `btn-pause` · `challenge-bar` · `challenge-label` · `challenge-fill` · `challenge-win` · `stage` · `zrun-canvas` · `weather-canvas` · `ground-stripes` · `ground-line` · `runner-shadow` · `runner` · `runner-aura` · `runner-head-wrap` · `runner-face-img` · `runner-emoji` · `runner-sunglasses` · `runner-shield` · `runner-wind` · `runner-arm` · `runner-leg-l` · `runner-leg-r` · `combo-pop` · `entities-layer`(풀 노드 322개가 사는 곳) · `jump-pad-wrap` · `jump-ripple-1` · `jump-ripple-2` · `btn-jump-pad` · `fastfall-wrap` · `btn-fastfall` · `zrun-controls` · `btn-z-left` · `btn-z-jump` · `btn-z-right`.
+**플레이 화면 (`#play-screen`)**: `fever-neon` · `speed-lines` · `gold-rush-glow` · `gold-rush-banner` · `view-shift-flash` · `view-shift-banner` · `zombie-danger-vignette` · `zombie-warning` · `turbo-edge-wrap` · `turbo-edge-fill` · `hud-score` · `hud-hearts` · `hud-level` · `btn-pause` · `challenge-bar` · `challenge-label` · `challenge-fill` · `challenge-win` · `stage` · `zrun-canvas` · `zrun-gl-canvas` · `weather-canvas` · `ground-stripes` · `ground-line` · `runner-shadow` · `runner` · `runner-aura` · `runner-head-wrap` · `runner-face-img` · `runner-emoji` · `runner-sunglasses` · `runner-shield` · `runner-wind` · `runner-arm` · `runner-leg-l` · `runner-leg-r` · `combo-pop` · `entities-layer`(풀 노드 322개가 사는 곳) · `jump-pad-wrap` · `jump-ripple-1` · `jump-ripple-2` · `btn-jump-pad` · `fastfall-wrap` · `btn-fastfall` · `zrun-controls` · `btn-z-left` · `btn-z-jump` · `btn-z-right`.
 
 **오버레이**: `countdown-overlay` · `countdown-num` · `pause-overlay` · `btn-resume` · `btn-mute-toggle` · `btn-pause-restart` · `btn-pause-home` · `gameover-overlay` · `go-title` · `go-rank` · `go-score` · `go-new-best` · `go-missed-pill` · `go-stats` · `btn-go-revive` · `btn-go-again` · `btn-go-challenge` · `btn-go-card` · `btn-go-home` · `success-overlay` · `cheer-face-img` · `hype-banner` · `suc-score` · `suc-new-best` · `suc-stats` · `btn-suc-again` · `btn-suc-challenge` · `btn-suc-card` · `btn-suc-home`.
 
 **모달**: `wallpaper-modal` · `btn-wp-close-x` · `btn-wp-add` · `btn-wp-remove-all` · `input-wp-files` · `wp-grid-container` · `btn-wp-done` · `prompt-wp-modal` · `btn-prompt-close-x` · `btn-prompt-set` · `btn-prompt-go`.
 
-**주요 클래스**: `.lang-btn`(`.active`), `.lang-pill`, `.name-input`, `.hud-hearts`, `.zrun-controls`/`.zrun-ctrl`/`.zrun-left`/`.zrun-jump`/`.zrun-right`(`.pressed`, `.glow`), `.stage.mode-z3d`, `body.view-z3d`, `.obs.obs-<kind>`(9종: `obs-squirrel`, `obs-cone`, `obs-crate`, `obs-tall-crate`, `obs-barrier`, `obs-bomb`, `obs-drone`, `obs-bird`, `obs-walker`), `.item-powerup.pu-<kind>`(6종), `.zombie-chaser`(+`.zc-hair`·`.zc-head`·`.zc-eye`·`.zc-mouth`·`.zc-body`·`.zc-arm`·`.zc-leg`), `.thumb-grid`/`.thumb-item`/`.thumb-num`/`.thumb-del`, `.bg-star`, `.confetti-emoji`/`.confetti-piece`, `.fw-spark`.
+**주요 클래스**: `.lang-btn`(`.active`), `.lang-pill`, `.name-input`, `.hud-hearts`, `.zrun-controls`/`.zrun-ctrl`/`.zrun-left`/`.zrun-jump`/`.zrun-right`(`.pressed`, `.glow`), `.stage.mode-z3d`, `.stage.mode-z3d.zr-gl-active`(WebGL 활성: `#zrun-gl-canvas` 표시·`#zrun-canvas` 숨김), `body.view-z3d`,  `.obs.obs-<kind>`(9종: `obs-squirrel`, `obs-cone`, `obs-crate`, `obs-tall-crate`, `obs-barrier`, `obs-bomb`, `obs-drone`, `obs-bird`, `obs-walker`), `.item-powerup.pu-<kind>`(6종), `.zombie-chaser`(+`.zc-hair`·`.zc-head`·`.zc-eye`·`.zc-mouth`·`.zc-body`·`.zc-arm`·`.zc-leg`), `.thumb-grid`/`.thumb-item`/`.thumb-num`/`.thumb-del`, `.bg-star`, `.confetti-emoji`/`.confetti-piece`, `.fw-spark`.
 
 ### 3.7 오디오 (Web Audio 합성)
 
 - `AC = window.AudioContext || window.webkitAudioContext`. `ensureAudio()`가 미생성 시 생성하고, `state === 'suspended' | 'interrupted'`이면 `resume().catch(()=>{})`를 호출한다. 첫 사용자 제스처에서 1프레임 무음 버퍼로 언락.
 - `SFX` 객체: click, jump, doubleJump, coin, star, clear, crash, tick, go, turbo, fanfare, nearMiss, zombie, powerup, viewWhoosh, laneDash, goldRush 등(함수형 합성음). `GameState.muted`·`jr_muted_v1`로 음소거.
 - BGM은 `BGM` 객체가 64스텝 루프를 스케줄(BPM 128, 터보 164). 외부 음원 파일 없음 — 새 소리를 추가해도 합성으로만 넣는다.
+
+### 3.8 Phase 1 · Three.js WebGL 코어 · ①②③ PBR (`js/jr-zrun-three.js`)
+
+- **어댑터 `window.JoshuaRunGL`**: `isAvailable()`(WebGL2 지원 + 렌더러 정상 + 실패/상실 없음) · `isActive()`(사용 가능 + `viewMode==='z3d'` + 첫 렌더 성공) · `renderFrame(now)`(렌더 성공 시 `true`, 실패 시 내부 폴백 후 `false` — 같은 프레임에 Canvas 2D가 이어 그린다) · `getInfo()`(진단: `initMs`·`initBreakdown`·텍스처 보유·러프니스 통계·`normalScale`·재질 수치) · `simulateContextLoss()`·`forceFallback(reason)`.
+- **렌더러 옵션**: `THREE.WebGLRenderer({ canvas: #zrun-gl-canvas, antialias: true, powerPreference: 'high-performance' })`, `setPixelRatio(Math.min(devicePixelRatio, 2))`, `outputColorSpace = SRGB`, `toneMapping = ACESFilmic`. 부팅 시 `getContext('webgl2')` 조용한 사전 프로브로 실패 시 Three.js 콘솔 에러 없이 `webgl-unavailable` 폴백.
+- **폴백(검은 화면 0)**: 초기화 실패 · `webglcontextlost` · `renderFrame` 예외 → `stage.classList.remove('zr-gl-active')`, `activeFlag=false`, 다음 틱에 `window.renderZ3d()`(Canvas 2D) 재호출. `renderZ3d()`는 매 프레임 `JoshuaRunGL.isAvailable()`이면 `renderFrame(now)`를 먼저 시도하고 `true`면 조기 반환, 아니면 기존 2D 캔버스 코드를 실행한다.
+- **① Procedural noise**: 오프스크린 Canvas 256×256(도로)·128×128(지형)·128×128(디테일 노멀), 외부 이미지 0. `hash2` × 타일링 가능한 value-noise fBM(주기 격자 wrap). 환경 4종별 알베도 + 높이 배열을 생성하고 `CanvasTexture` `RepeatWrapping`으로 `offset.y`를 `zRoadDist`에 연동해 스크롤(도로 타일 10 world units × repeat.y 24, 지형 타일 13 × repeat.y 20).
+- **② Normal map (Sobel)**: fBM 높이 + 3레인 × 2바퀴 자국(6 grooves, `u=(lane+0.5)/3` 중심 ±0.086, wobble) 패턴을 3×3 Sobel(wrap)로 `normalMap` 변환. `MeshStandardMaterial.normalScale` 환경별: day 1.15 · night 1.45 · desert 1.30 · winter 1.35 (지형 ×0.85, 장애물·러너·프롭 공용 디테일 노멀은 `detailScale × factor`로 동일 배율 적용).
+- **③ Roughness map**: 동일 UV의 `roughnessMap`(G 채널 그레이스케일). `getInfo().allEnvTextures[env].*roughness` 통계 — 얼음 패치 0.08~0.20(winter·night, 도로+night 지형) · 눈/설원 0.72~0.92(winter 도로 base·지형) · 바퀴 자국/도로/사막/초원 0.85~0.96(도로·지형). `scene.environment`로 환경별 6면 그래디언트 CubeTexture를 넣어 낮은 roughness의 얼음 패치가 하늘을 반사한다.
+- **씬 구성**: 원근 3레인 도로(`GL_ROAD_W=5`, `GL_LANE_W=5/3`) + 지형 + 커브/네온 레일/인스턴스 포스트 24 + 차선 대시 24. 인스턴스 프롭: 소나무(눈 덮개 winter) 18 · 가로등 4~14 · 바위 12~14 · 선인장 14(desert), 환경별 count/색상 전환. 원거리 산 6개, 환경별 스카이 돔 그라디언트, 태양/달, 별(night), 구름(day/winter). 장애물 9종 3D 메시(풀 4/종), 코인(metalness **0.85**, roughness **0.25**), 별, 파워업 6종(3/종), 좀비 4, 러너 리그(사용자 얼굴 `runnerFaceImg` Texture를 머리 원형 스티커 + 재킷 등면 엠블럼에 매핑, 점프·레인 기울기·달리기 팔다리·쉴드·터보 플레임). 조명: HemisphereLight + DirectionalLight + AmbientLight(섀도 없음 — Phase 2).
+- **성능**: 모든 캔버스·텍스처·메시·풀은 부팅 시 `initGL()`에서 1회 생성 → 플레이 중 `createElement` **0건** 유지(검증됨). `renderFrame`은 `stageMetrics` 캐시 치수만 읽는다.
+- **미리보기 `?view=z3d`**: `parseZ3dPreviewQuery()`/`startZ3dPreview()`(`jr-zrun-weather.js`, `jr-boot.js` 마지막 호출). `?view=z3d`면 `targetLevel='endless'`(메모리만) + `startRun(true)`(0.5s GO) → 레벨 6·`elapsedActive=76.5`·`setBiome(6)`·요청 환경 `applyEnvWeather` → `applyViewMode('z3d')`. `&env=snow|winter|ice|night|sunset|desert|day` 별칭 지원(snow→winter/눈, ice→night/얼음, sunset→desert, 기본 snow), `&weather=clear|rain|hail|snow` 선택. 일반 흐름(레벨 6 자동 전환, 목표 3·5 2D)에는 영향 없음. 홈 복귀 시 `goHome()`이 목표값을 원복한다.
+- **three 버전 메모**: 2026-12-28 기준 npm 최신 0.188.0은 `build/three.module.min.js`를 더 이상 배포하지 않는다(0.186+ min 빌드 없음). min 빌드를 제공하는 최신 안정판 **0.185.0**을 고정 탑재했다(`three.module.min.js`가 `./three.core.min.js`를 상대 import하므로 둘 다 `js/vendor/`에 필요). 업그레이드 시 두 파일과 `LICENSE`를 함께 교체한다.
 
 ---
 
@@ -235,6 +255,7 @@ python3 -m http.server 8000       # → http://localhost:8000/
 
 ## 7. 알려진 제약 · 주의
 
+- **Phase 1 범위**: WebGL2 필요(미지원·실패 시 자동으로 Canvas 2D Z런 폴백 — 게임은 정상 진행). Three.js 벤더 번들 +752,023 B(압축 전송 시 서버 gzip 약 190 KB 수준) 추가. HDRI 환경맵·소프트 섀도·AO·SSS는 Phase 2 예정(현재 방향광·환경 CubeTexture·ACES 톤매핑까지). `?view=z3d` 미리보기는 `startRun(true)`로 새 런을 시작하므로 기존 자동 저장(`jr_resume_v1`)을 덮어쓸 수 있다(QA 전용).
 - **1.0 문서와의 차이**: `docs/ARCHITECTURE_AND_UPGRADE.md`는 2D 러너·장애물 6종·오브젝트 풀 없음·`sw` 없음 등을 1.0 시점으로 적어 두었다. 그중 풀링·치수 캐시·BGM·좀비·3D 등은 이미 해결됐다. 그 문서를 근거로 "없는 기능"을 판단하지 말 것.
 - **Service Worker 없음**: 오프라인 미지원. 도입한다면 `sw.js` + 캐시 버전 규칙을 `01-deploy-and-verify.md`와 함께 추가한다.
 - **자동 일시정지 없음**: `visibilitychange`/`blur` 처리 없음. 도입 시 상태 머신(`screen`)과 `dt` 상한(0.05s)을 유지.

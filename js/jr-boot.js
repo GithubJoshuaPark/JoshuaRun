@@ -261,6 +261,12 @@ function bindEvents() {
     if (stageEl) stageEl.classList.remove('view-shift-zoom');
     applyViewMode('2d', { clear: true, resetTimers: false, invuln: 0 });
     applyEnvWeather(envForLevel(1), weatherForLevel(1));
+    // Phase 1 preview (?view=z3d) leaves the in-memory target override when going home
+    if (typeof z3dPreviewActive !== 'undefined' && z3dPreviewActive) {
+      z3dPreviewActive = false;
+      GameState.targetLevel = z3dPreviewPrevTarget;
+      applyTargetUI();
+    }
     clearZCanvas();
     applyLang();
     refreshResumeUI();
@@ -347,3 +353,5 @@ updateShieldUI();
 updateRunnerVisuals();
 bindEvents();
 refreshResumeUI();
+// Phase 1 preview shortcut (?view=z3d[&env=...]) — no-op without the query
+startZ3dPreview();
