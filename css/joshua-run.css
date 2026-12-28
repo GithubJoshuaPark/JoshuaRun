@@ -2446,6 +2446,20 @@
     .stage.mode-z3d .zombie-chaser { display: none !important; }
     .stage.mode-z3d .jump-pad-wrap,
     .stage.mode-z3d .fastfall-wrap { display: none !important; }
+
+    /* Phase 5 side3d-1.0 — 좌>>우 횡스크롤(2D) 모드도 Three.js WebGL 3D로 렌더(투명 배경 위에 사용자 배경 사진 보존).
+       3D 활성 시(#zrun-gl-canvas 표시)에만 기존 평면 DOM 스프라이트·지면을 숨기고, WebGL 불가·실패 시 flat DOM이 그대로 보인다.
+       터치 버튼·HUD·스파크/팝(float)·combo-pop은 그대로 유지. */
+    .stage.side-gl-active #zrun-gl-canvas { display: block; }
+    .stage.side-gl-active .runner,
+    .stage.side-gl-active .runner-shadow,
+    .stage.side-gl-active .ground-fill,
+    .stage.side-gl-active .ground-line,
+    .stage.side-gl-active .obs,
+    .stage.side-gl-active .item-coin,
+    .stage.side-gl-active .item-star,
+    .stage.side-gl-active .item-powerup,
+    .stage.side-gl-active .zombie-chaser { display: none !important; }
     #weather-canvas {
       position: absolute;
       inset: 0;

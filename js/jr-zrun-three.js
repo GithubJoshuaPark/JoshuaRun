@@ -1,6 +1,10 @@
-// ===== Joshua Run · jr-zrun-three.js — Phase 4 (12/12): speed-linked radial motion blur · cinematic ACES color grade =====
+// ===== Joshua Run · jr-zrun-three.js — Phase 4 (12/12) Z런 + Phase 5 side3d-1.0 좌>>우 횡스크롤 풀 3D (투명 배경) =====
 // ES module (loaded with <script type="module"> after the 6 classic scripts). Provides window.JoshuaRunGL:
 //   isAvailable() / isActive() / renderFrame(now) / getInfo() / simulateContextLoss() / forceFallback(reason) / setBoostBlur(amount)
+//   + side3d-1.0: renderSide(now) / isSideActive() / getSideInfo() / forceSideFallback(reason) — same WebGLRenderer (alpha: true),
+//     second transparent THREE.Scene sharing the boot-built vinyl-toy pools & runner rig with the z3d scene (re-parented on switch).
+//     The 2D side-scroll viewMode ('2d') is drawn in 3D over the user's wallpaper (DOM #wp-layer-a/b stays visible through the
+//     transparent clear), while the z3d scene keeps its own opaque HDR post-process pipeline untouched.
 // Phase 1 scope: ① procedural noise albedo/height (tileable fBM, offscreen canvas) · ② Sobel normal maps with
 // 3-lane track grooves · ③ roughness map (ice 0.08–0.20 / snow 0.72–0.92 / tracks·road·rock 0.85–0.96).
 // Phase 2 scope: chubby vinyl-toy runner (glass face dome · pom-pom beanie · ear muffs · scarf tail) · beveled gold
@@ -24,6 +28,21 @@
 import * as THREE from 'three';
 
 const JR_GL_VERSION = 'phase4-1.0';
+const JR_SIDE_VERSION = 'side3d-1.0';
+
+// ---------- side3d world mapping (2D side-scroll game px → 3D world at the z=0 runner plane) ----------
+const SIDE_PX = 0.02;                          // world units per game px at z=0 (50 px = 1 unit)
+const SIDE_FOV = 40;                           // vertical FOV (deg)
+const SIDE_PITCH = 14 * Math.PI / 180;         // camera looks down 14° so the ground plane reads as a 3D track strip
+const SIDE_GROUND_FRAC = 0.82;                 // matches stageMetrics.groundY = round(h * 0.82)
+const SIDE_Z_BACK = -1.25;                     // far edge of the track slab
+const SIDE_Z_FRONT = 5.4;                      // near edge (reaches below the screen bottom)
+const SIDE_TRACK_W = 30;
+const SIDE_PATH_FAR = -0.72;                   // running path strip (runner feet at z=0)
+const SIDE_PATH_NEAR = 1.72;
+const SIDE_AMB_MAX = 150;                      // side bokeh / dust particle pool
+const SIDE_SPLASH_MAX = 32;                    // side footstep & landing dust pool
+const SIDE_SHAFT_COUNT = 3;                    // subtle volumetric light beams over the wallpaper
 
 // ---------- world mapping (read-only view over the classic global game state) ----------
 const GL_ROAD_W = 5.0;
@@ -632,6 +651,27 @@ let ppGradeEnv = '', ppLastError = '';
 let ppSizeVec = null;
 let ppSpeed = 0, ppBlur = 0.002, ppBoost = 0, ppExternalBoost = 0, ppLastNow = 0;
 
+// Phase 5 — side3d (좌>>우 횡스크롤 풀 3D, transparent canvas over the user's wallpaper)
+let sideScene = null, sideCamera = null, sideBuilt = false, sideFailed = false, sideLastError = '';
+let sideSceneMode = false;             // true while the shared pools/runner are parented into sideScene
+let sideActiveFlag = false, sideRenderCount = 0, sideEnv = '';
+let sideLights = null;
+let sideAssets = null;                 // env -> { groundMat, pathMat, groundTex, pathTex, groundTile, pathTile }
+let sideGroundMesh = null, sidePathMesh = null, sideBackCurb = null, sideBackRail = null, sideFrontCurb = null, sideFrontRail = null;
+let sideCurbMat = null, sideRailMat = null;
+let sideCamCal = { w: 0, h: 0, H: 0, D: 0, R1: 0, tanH: 0 };
+let sidePxPerUnit = 1400;
+let sideAmbPts = null, sideAmbMat = null, sideAmbGeo = null;
+let sideAmbPos = null, sideAmbSize = null, sideAmbAlpha = null, sideAmbPhase = null, sideAmbVel = null, sideAmbSway = null;
+let sideAmb = { count: 0, env: '', swayFreq: 1 };
+let sideSplashPts = null, sideSplashMat = null, sideSplashGeo = null;
+let sideSplashPos = null, sideSplashSize = null, sideSplashAlpha = null, sideSplashPhase = null, sideSplashVel = null, sideSplashLife = null, sideSplashMaxLife = null, sideSplashSize0 = null;
+let sideSplash = { cursor: 0, prevAir: false, strideIdx: 0, activeCount: 0, cfg: null };
+let sideVolShared = null, sideShafts = [];
+let sideScroll = 0, sideAtmLastNow = 0;
+let sideEntityStats = { obs: 0, coin: 0, star: 0, powerup: 0, total: 0 };
+let sideShaftDir = null, sideShaftCam = null, sideShaftMat4 = null, sideShaftX = null, sideShaftZ = null;
+
 // ============================================================================
 // Public adapter — window.JoshuaRunGL
 // ============================================================================
@@ -643,18 +683,39 @@ function isActive() {
   if (!isAvailable() || !activeFlag) return false;
   try { return typeof GameState !== 'undefined' && GameState.viewMode === 'z3d'; } catch (e) { return false; }
 }
+function isSideActive() {
+  if (!isAvailable() || sideFailed || !sideBuilt || !sideActiveFlag) return false;
+  try { return typeof GameState !== 'undefined' && GameState.viewMode === '2d'; } catch (e) { return false; }
+}
+
+function clearSideClass() {
+  if (stageElRef && stageElRef.classList) stageElRef.classList.remove('side-gl-active');
+}
 
 function failGL(reason) {
   failureReason = reason || 'error';
   if (reason === 'contextlost') { contextLost = true; } else { failed = true; }
   activeFlag = false;
-  if (stageElRef && stageElRef.classList) stageElRef.classList.remove('zr-gl-active');
+  sideActiveFlag = false;
+  if (stageElRef && stageElRef.classList) { stageElRef.classList.remove('zr-gl-active'); stageElRef.classList.remove('side-gl-active'); }
   // Automatic fallback: repaint the existing Canvas 2D renderer immediately (next tick avoids re-entrancy)
   try {
     window.setTimeout(function () {
       try { if (typeof window.renderZ3d === 'function') window.renderZ3d(performance.now()); } catch (e) { /* ignore */ }
     }, 0);
   } catch (e) { /* ignore */ }
+}
+
+// side3d-only failure: keeps the z3d pipeline usable, just returns the 2D side view to its flat DOM fallback
+function failSideGL(reason) {
+  sideLastError = String(reason || 'side-error');
+  sideFailed = true;
+  sideActiveFlag = false;
+  clearSideClass();
+}
+function forceSideFallback(reason) {
+  failSideGL(reason || 'manual-side-fallback');
+  return true;
 }
 
 function renderFrame(nowArg) {
@@ -666,6 +727,7 @@ function renderFrame(nowArg) {
     const h = Math.max(1, Math.round(stageMetrics.h || 0));
     if (w < 2 || h < 2) return false;
     resizeIfNeeded(w, h);
+    if (sideSceneMode) useSceneForZ3d();
     const now = (typeof nowArg === 'number') ? nowArg : performance.now();
     const env = (ENV_CFG[GameState.biomeEnv]) ? GameState.biomeEnv : 'day';
     if (env !== currentEnv) applyEnv(env);
@@ -676,14 +738,50 @@ function renderFrame(nowArg) {
     if (renderCount > 0) renderReflection();
     renderMainPass();
     renderCount++;
-    if (!activeFlag) {
+    if (!activeFlag || sideActiveFlag || (stageElRef && stageElRef.classList && stageElRef.classList.contains('side-gl-active'))) {
       activeFlag = true;
-      if (stageElRef && stageElRef.classList) stageElRef.classList.add('zr-gl-active');
+      sideActiveFlag = false;
+      if (stageElRef && stageElRef.classList) { stageElRef.classList.remove('side-gl-active'); stageElRef.classList.add('zr-gl-active'); }
     }
     return true;
   } catch (err) {
     lastError = String((err && err.message) || err);
     failGL('render-exception');
+    return false;
+  }
+}
+
+// side3d-1.0 — 좌>>우 횡스크롤(2D) 모드를 투명 배경 3D로 렌더 (사용자 배경 사진은 DOM에 그대로 남고, 3D는 그 위에 합성)
+function renderSide(nowArg) {
+  if (!isAvailable() || sideFailed || !sideBuilt) return false;
+  try {
+    if (typeof GameState === 'undefined' || typeof stageMetrics === 'undefined') return false;
+    if (GameState.viewMode !== '2d') return false;
+    if (GameState.screen === 'start') {
+      if (sideActiveFlag) { sideActiveFlag = false; clearSideClass(); }
+      return false;
+    }
+    const w = Math.max(1, Math.round(stageMetrics.w || 0));
+    const h = Math.max(1, Math.round(stageMetrics.h || 0));
+    if (w < 2 || h < 2) return false;
+    resizeIfNeeded(w, h);
+    if (!sideSceneMode) useSceneForSide();
+    const now = (typeof nowArg === 'number' && nowArg > 0) ? nowArg : performance.now();
+    const env = (ENV_CFG[GameState.biomeEnv]) ? GameState.biomeEnv : 'day';
+    if (env !== sideEnv) applySideEnv(env);
+    updateSideScene(now, w, h);
+    renderer.toneMappingExposure = ENV_CFG[sideEnv].exposure;
+    renderer.setRenderTarget(null);
+    renderer.render(sideScene, sideCamera);
+    sideRenderCount++;
+    if (!sideActiveFlag || (stageElRef && stageElRef.classList && !stageElRef.classList.contains('side-gl-active'))) {
+      sideActiveFlag = true;
+      if (stageElRef && stageElRef.classList) { stageElRef.classList.add('side-gl-active'); stageElRef.classList.remove('zr-gl-active'); }
+    }
+    return true;
+  } catch (err) {
+    sideLastError = String((err && err.message) || err);
+    failSideGL('side-render-exception');
     return false;
   }
 }
@@ -718,6 +816,8 @@ function getInfo() {
   if (glCanvas && window.getComputedStyle) { try { canvasDisplay = window.getComputedStyle(glCanvas).display; } catch (e) { /* ignore */ } }
   return {
     version: JR_GL_VERSION,
+    sideVersion: JR_SIDE_VERSION,
+    sideActive: isSideActive(),
     initialized,
     initMs: Math.round(initMs),
     initBreakdown: initBreakdown,
@@ -743,6 +843,8 @@ function getInfo() {
       antialias: true,
       powerPreference: 'high-performance',
       pixelRatioCap: 2,
+      alpha: true,
+      clearAlpha: renderer.getClearAlpha(),
       toneMapping: 'ACESFilmic',
       outputColorSpace: 'srgb',
       shadowMap: {
@@ -890,14 +992,109 @@ function getInfo() {
 
 window.JoshuaRunGL = {
   version: JR_GL_VERSION,
+  sideVersion: JR_SIDE_VERSION,
   isAvailable,
   isActive,
+  isSideActive,
   renderFrame,
+  renderSide,
   getInfo,
+  getSideInfo,
   simulateContextLoss,
   forceFallback,
+  forceSideFallback,
   setBoostBlur
 };
+
+// side3d-1.0 진단 — 검증·디버그용 (플레이 중 호출해도 할당 0)
+function getSideInfo() {
+  let canvasDisplay = '';
+  if (glCanvas && window.getComputedStyle) { try { canvasDisplay = window.getComputedStyle(glCanvas).display; } catch (e) { /* ignore */ } }
+  const sa = sideAssets && sideEnv ? sideAssets[sideEnv] : null;
+  const cls = (stageElRef && stageElRef.classList) ? stageElRef.classList : null;
+  const sCam = sideCamCal;
+  const playerShadow = player ? player.shadow : null;
+  let ctxAttr = null;
+  try { ctxAttr = (renderer && renderer.getContextAttributes) ? renderer.getContextAttributes() : null; } catch (e) { ctxAttr = null; }
+  return {
+    version: JR_SIDE_VERSION,
+    built: sideBuilt,
+    failed: sideFailed,
+    lastError: sideLastError,
+    available: isAvailable(),
+    active: isSideActive(),
+    activeFlag: sideActiveFlag,
+    sceneMode: sideSceneMode ? 'side' : 'z3d',
+    renderCount: sideRenderCount,
+    env: sideEnv,
+    screen: (typeof GameState !== 'undefined') ? GameState.screen : '',
+    viewMode: (typeof GameState !== 'undefined') ? GameState.viewMode : '',
+    canvas: glCanvas ? {
+      id: glCanvas.id,
+      cssDisplay: canvasDisplay,
+      width: glCanvas.width,
+      height: glCanvas.height,
+      pixelRatio: renderer ? renderer.getPixelRatio() : 0,
+      alphaContext: !!(ctxAttr && ctxAttr.alpha),
+      clearAlpha: renderer ? renderer.getClearAlpha() : -1,
+      premultipliedAlpha: !!(ctxAttr && ctxAttr.premultipliedAlpha)
+    } : null,
+    stageClass: stageElRef ? String(stageElRef.className || '') : '',
+    sideClassOn: !!(cls && cls.contains('side-gl-active')),
+    domHidden: !!(cls && cls.contains('side-gl-active')),
+    camera: {
+      fov: SIDE_FOV, pitchDeg: Math.round(SIDE_PITCH * 180 / Math.PI),
+      H: Math.round(sCam.H * 100) / 100, D: Math.round(sCam.D * 100) / 100,
+      aspect: Math.round(sideCamera ? sideCamera.aspect * 1000 : 0) / 1000,
+      groundLinePx: Math.round(sCam.h * SIDE_GROUND_FRAC),
+      worldPerPx: SIDE_PX,
+      pxPerUnit: Math.round(1 / SIDE_PX * 10) / 10
+    },
+    track: sa ? {
+      env: sideEnv,
+      ground: { map: !!(sa.groundMat.map && sa.groundMat.map.image), normalMap: !!(sa.groundMat.normalMap && sa.groundMat.normalMap.image), roughnessMap: !!(sa.groundMat.roughnessMap && sa.groundMat.roughnessMap.image), mapSize: sa.groundMat.map && sa.groundMat.map.image ? sa.groundMat.map.image.width : 0, repeat: [sa.groundMat.map.repeat.x, sa.groundMat.map.repeat.y] },
+      path: { map: !!(sa.pathMat.map && sa.pathMat.map.image), normalMap: !!(sa.pathMat.normalMap && sa.pathMat.normalMap.image), roughnessMap: !!(sa.pathMat.roughnessMap && sa.pathMat.roughnessMap.image), mapSize: sa.pathMat.map && sa.pathMat.map.image ? sa.pathMat.map.image.width : 0, repeat: [sa.pathMat.map.repeat.x, sa.pathMat.map.repeat.y] },
+      scroll: Math.round(sideScroll * 1000) / 1000,
+      textureOffsetX: sa.pathTex ? Math.round(sa.pathTex[0].offset.x * 10000) / 10000 : 0,
+      groundOffsetX: sa.groundTex ? Math.round(sa.groundTex[0].offset.x * 10000) / 10000 : 0,
+      backCurb: !!(sideBackCurb && sideBackCurb.visible), backRail: !!(sideBackRail && sideBackRail.visible),
+      frontCurb: !!(sideFrontCurb && sideFrontCurb.visible), frontRail: !!(sideFrontRail && sideFrontRail.visible),
+      pathWidthWorld: Math.round((SIDE_PATH_NEAR - SIDE_PATH_FAR) * 100) / 100,
+      zBack: SIDE_Z_BACK, zFront: SIDE_Z_FRONT
+    } : null,
+    shadow: sideLights ? {
+      enabled: !!(renderer && renderer.shadowMap.enabled),
+      type: renderer ? shadowTypeName(renderer.shadowMap.type) : '',
+      mapSize: [sideLights.dir.shadow.mapSize.x, sideLights.dir.shadow.mapSize.y],
+      radius: sideLights.dir.shadow.radius,
+      castShadow: !!sideLights.dir.castShadow,
+      hasShadowMap: !!sideLights.dir.shadow.map
+    } : null,
+    player: player ? {
+      scale: Math.round(player.root.scale.x * 1000) / 1000,
+      rotationY: Math.round(player.root.rotation.y * 1000) / 1000,
+      worldX: Math.round(player.root.position.x * 1000) / 1000,
+      worldY: Math.round(player.root.position.y * 1000) / 1000,
+      screenPxX: Math.round((player.root.position.x / SIDE_PX + sCam.w / 2) * 10) / 10,
+      shadowScale: playerShadow ? Math.round(playerShadow.scale.x * 1000) / 1000 : 0,
+      shadowOpacity: playerShadow ? Math.round(playerShadow.material.opacity * 1000) / 1000 : 0,
+      faceTexture: !!faceTex,
+      inScene: !!(player.root.parent === sideScene)
+    } : null,
+    particles: {
+      bokehCount: sideAmb ? sideAmb.count : 0,
+      bokehVisible: !!(sideAmbPts && sideAmbPts.visible),
+      splashCount: SIDE_SPLASH_MAX,
+      splashActive: sideSplash ? sideSplash.activeCount : 0,
+      env: sideAmb ? sideAmb.env : ''
+    },
+    shafts: { count: sideShafts.length, visible: sideShafts.filter(function (s) { return s.visible; }).length, intensity: sideVolShared ? Math.round(sideVolShared.uIntensity.value * 1000) / 1000 : 0 },
+    entities: { visible: sideEntityStats.total, obs: sideEntityStats.obs, coin: sideEntityStats.coin, star: sideEntityStats.star, powerup: sideEntityStats.powerup },
+    clearPx: {
+      top: Math.round(sCam.h * 0.08), mid: Math.round(sCam.h * 0.45), aboveGround: Math.round(sCam.h * 0.78)
+    }
+  };
+}
 
 // ============================================================================
 // Init (boot-time only: all canvases/textures/meshes are created here → 0 DOM creation during play)
@@ -931,7 +1128,7 @@ function initGL() {
       renderer = new THREE.WebGLRenderer({
         canvas: glCanvas,
         antialias: true,
-        alpha: false,
+        alpha: true,
         powerPreference: 'high-performance',
         stencil: false,
         depth: true
@@ -986,6 +1183,15 @@ function initGL() {
     initBreakdown = { textures: Math.round(tEnv - tMark), scene: Math.round(tScene0 - tEnv), atmosphere: Math.round(tScene - tScene0), pools: Math.round(tPools - tScene), runner: Math.round(tRest - tPools) }; tMark = tRest;
     applyEnv(ENV_CFG[GameState.biomeEnv] ? GameState.biomeEnv : 'day');
     resizeIfNeeded(Math.max(1, stageMetrics.w | 0), Math.max(1, stageMetrics.h | 0));
+    // Phase 5 — side3d-1.0: transparent side-scroll scene sharing the boot-built pools/runner (built once, no play-time DOM)
+    try {
+      buildSideWorld();
+      sideBuilt = true;
+    } catch (eSide) {
+      sideBuilt = false;
+      sideFailed = true;
+      sideLastError = String((eSide && eSide.message) || eSide);
+    }
     initialized = true;
     initMs = performance.now() - initT0;
   } catch (e) {
@@ -3691,6 +3897,843 @@ function updateScene(now) {
   updateZombies(t);
   updateAtmosphere(t, now);
   updatePost(t, now);
+}
+
+// ============================================================================
+// Phase 5 — side3d-1.0: 좌>>우 횡스크롤(2D) 모드를 투명 배경 풀 3D로 합성
+//   · 같은 WebGLRenderer(alpha:true) · 두 번째 THREE.Scene(투명 clear, background null)
+//   · 기존 풀(코인·별·파워업·장애물 9종)·러너 리그·좀비를 그대로 공유(전환 시 re-parent만)
+//   · 카메라 밑면 z=0 평면이 게임 px와 정확히 1:1 (SIDE_PX=0.02 → 50px=1unit), 지면은 14° 내려다보기
+//   · z3d 모드는 scene/applyEnv/후처리 100% 무변경 (전환 시 useSceneForZ3d()로 복귀)
+// ============================================================================
+const SIDE_PATH_CFG = {
+  day:    { seed: 311, base: [208, 178, 124], var: 22, dark: [150, 116, 72], line: [255, 250, 235], ice: false, roughBase: [0.86, 0.96] },
+  night:  { seed: 331, base: [40, 56, 104], var: 18, dark: [14, 22, 48], line: [83, 249, 230], ice: true, iceColor: [110, 180, 248], roughBase: [0.80, 0.95] },
+  desert: { seed: 347, base: [226, 172, 102], var: 20, dark: [168, 112, 56], line: [255, 246, 205], ice: false, roughBase: [0.86, 0.96] },
+  winter: { seed: 359, base: [226, 236, 250], var: 14, dark: [160, 190, 228], line: [127, 227, 255], ice: true, iceColor: [120, 190, 246], roughBase: [0.72, 0.92] }
+};
+
+// procedural running-path texture (albedo + Sobel normal + roughness): tileable along u (scroll axis), dashed edge lines
+function generateSidePathTextures(env) {
+  const cfg = SIDE_PATH_CFG[env] || SIDE_PATH_CFG.day;
+  const N = 128;
+  const albedo = new Uint8ClampedArray(N * N * 4);
+  const roughOnly = new Uint8ClampedArray(N * N * 4);
+  const height = new Float32Array(N * N);
+  const rough = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) {
+    const v = (y + 0.5) / N;
+    for (let x = 0; x < N; x++) {
+      const u = (x + 0.5) / N;
+      const i = y * N + x;
+      const nBig = fbm(u, v, 4, 3, cfg.seed);
+      const nMid = fbm(u, v, 12, 2, cfg.seed + 41);
+      const nFine = fbm(u, v, 40, 2, cfg.seed + 97);
+      const grain = (nFine - 0.5) * cfg.var + (nMid - 0.5) * cfg.var * 0.8;
+      let col = [cfg.base[0] + grain, cfg.base[1] + grain, cfg.base[2] + grain];
+      // worn darker edges near v=0 / v=1 (dirt border of the path)
+      const edgeD = Math.min(v, 1 - v);
+      const edge = 1 - smoothstep(0.03, 0.15, edgeD);
+      col = mix3(col, cfg.dark, edge * 0.5);
+      // two soft worn bands (foot bands)
+      const band = Math.max(1 - smoothstep(0.02, 0.09, Math.abs(v - 0.36)), 1 - smoothstep(0.02, 0.09, Math.abs(v - 0.64)));
+      col = mix3(col, cfg.dark, band * 0.20);
+      // ice patches (night / winter)
+      let ice = 0;
+      if (cfg.ice) {
+        ice = smoothstep(0.52, 0.68, fbm(u, v, 3, 2, cfg.seed + 211));
+        ice = smoothstep(0.2, 0.8, ice);
+        col = mix3(col, [cfg.iceColor[0], cfg.iceColor[1], cfg.iceColor[2]], ice * 0.85);
+      }
+      // dashed edge lines — 2 dashes per tile at v≈0.11~0.16 and v≈0.84~0.89
+      const bandLine = (v > 0.105 && v < 0.155) || (v > 0.845 && v < 0.895);
+      const dash = bandLine && ((u * 2) % 1) < 0.58;
+      if (dash) col = mix3(col, cfg.line, 0.92);
+      const o = i * 4;
+      albedo[o] = col[0]; albedo[o + 1] = col[1]; albedo[o + 2] = col[2]; albedo[o + 3] = 255;
+      // height
+      let h = 0.35 + nMid * 0.3 + nFine * 0.25 + nBig * 0.1 - band * 0.06;
+      if (dash) h += 0.05;
+      if (cfg.ice) h = mix(h, 0.52 + (nFine - 0.5) * 0.06, ice);
+      height[i] = clamp01(h);
+      // roughness
+      let ro = mix(cfg.roughBase[0], cfg.roughBase[1], clamp01(0.5 + (nMid - 0.5) * 0.9 + (nFine - 0.5) * 0.5));
+      if (cfg.ice) ro = mix(ro, mix(0.10, 0.22, clamp01((nFine - 0.2) / 0.6)), ice);
+      rough[i] = clamp(ro, 0.08, 0.96);
+      const rv = Math.round(rough[i] * 255);
+      roughOnly[o] = rv; roughOnly[o + 1] = rv; roughOnly[o + 2] = rv; roughOnly[o + 3] = 255;
+    }
+  }
+  const normal = heightToNormal(height, N, cfg.ice ? 3.0 : 2.4);
+  return {
+    mapCanvas: makeCanvasPixels(albedo, N),
+    normalCanvas: makeCanvasPixels(normal, N),
+    roughCanvas: makeCanvasPixels(roughOnly, N)
+  };
+}
+
+function buildSideParticles() {
+  // side bokeh / dust drift (subtle over the wallpaper — lower opacity than the z3d ambient pool)
+  sideAmbGeo = new THREE.BufferGeometry();
+  sideAmbPos = new Float32Array(SIDE_AMB_MAX * 3);
+  sideAmbSize = new Float32Array(SIDE_AMB_MAX);
+  sideAmbAlpha = new Float32Array(SIDE_AMB_MAX);
+  sideAmbPhase = new Float32Array(SIDE_AMB_MAX);
+  sideAmbVel = new Float32Array(SIDE_AMB_MAX * 3);
+  sideAmbSway = new Float32Array(SIDE_AMB_MAX);
+  sideAmbGeo.setAttribute('position', new THREE.BufferAttribute(sideAmbPos, 3));
+  sideAmbGeo.setAttribute('aSize', new THREE.BufferAttribute(sideAmbSize, 1));
+  sideAmbGeo.setAttribute('aAlpha', new THREE.BufferAttribute(sideAmbAlpha, 1));
+  sideAmbGeo.setAttribute('aPhase', new THREE.BufferAttribute(sideAmbPhase, 1));
+  sideAmbGeo.setDrawRange(0, 0);
+  sideAmbMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uSprite: { value: particleSpriteTex },
+      uColor: { value: new THREE.Color('#ffffff') },
+      uOpacity: { value: 0.5 },
+      uTime: { value: 0 },
+      uTwinkle: { value: 0.3 },
+      uPxPerUnit: { value: sidePxPerUnit }
+    },
+    vertexShader: PARTICLE_VS,
+    fragmentShader: PARTICLE_FS,
+    transparent: true, depthWrite: false, depthTest: true,
+    blending: THREE.NormalBlending, fog: false, toneMapped: false
+  });
+  sideAmbPts = new THREE.Points(sideAmbGeo, sideAmbMat);
+  sideAmbPts.frustumCulled = false;
+  sideAmbPts.renderOrder = 5;
+  sideAmbPts.visible = false;
+  sideScene.add(sideAmbPts);
+  sideAmb = { count: 0, env: '', swayFreq: 1 };
+
+  // footstep & landing dust pool
+  sideSplashGeo = new THREE.BufferGeometry();
+  sideSplashPos = new Float32Array(SIDE_SPLASH_MAX * 3);
+  sideSplashSize = new Float32Array(SIDE_SPLASH_MAX);
+  sideSplashAlpha = new Float32Array(SIDE_SPLASH_MAX);
+  sideSplashPhase = new Float32Array(SIDE_SPLASH_MAX);
+  sideSplashVel = new Float32Array(SIDE_SPLASH_MAX * 3);
+  sideSplashLife = new Float32Array(SIDE_SPLASH_MAX);
+  sideSplashMaxLife = new Float32Array(SIDE_SPLASH_MAX);
+  sideSplashSize0 = new Float32Array(SIDE_SPLASH_MAX);
+  for (let i = 0; i < SIDE_SPLASH_MAX; i++) sideSplashPos[i * 3 + 1] = -60;
+  sideSplashGeo.setAttribute('position', new THREE.BufferAttribute(sideSplashPos, 3));
+  sideSplashGeo.setAttribute('aSize', new THREE.BufferAttribute(sideSplashSize, 1));
+  sideSplashGeo.setAttribute('aAlpha', new THREE.BufferAttribute(sideSplashAlpha, 1));
+  sideSplashGeo.setAttribute('aPhase', new THREE.BufferAttribute(sideSplashPhase, 1));
+  sideSplashGeo.setDrawRange(0, SIDE_SPLASH_MAX);
+  sideSplashMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uSprite: { value: particleSpriteTex },
+      uColor: { value: new THREE.Color('#ffffff') },
+      uOpacity: { value: 0.9 },
+      uTime: { value: 0 },
+      uTwinkle: { value: 0 },
+      uPxPerUnit: { value: sidePxPerUnit }
+    },
+    vertexShader: PARTICLE_VS,
+    fragmentShader: PARTICLE_FS,
+    transparent: true, depthWrite: false, depthTest: true,
+    blending: THREE.NormalBlending, fog: false, toneMapped: false
+  });
+  sideSplashPts = new THREE.Points(sideSplashGeo, sideSplashMat);
+  sideSplashPts.frustumCulled = false;
+  sideSplashPts.renderOrder = 6;
+  sideSplashPts.visible = true;
+  sideScene.add(sideSplashPts);
+  sideSplash = { cursor: 0, prevAir: false, strideIdx: 0, activeCount: 0, cfg: SPLASH_CFG.day };
+}
+
+function buildSideShafts() {
+  sideVolShared = {
+    uColor: { value: new THREE.Color('#ffffff') },
+    uIntensity: { value: 0.12 },
+    uTime: { value: 0 }
+  };
+  const geo = new THREE.PlaneGeometry(1, 1);
+  // slanted beams over the wallpaper area (in front of the runner plane so they never hide the track/characters)
+  const defs = [
+    { bx: 3.6, by: 0.1, z: 4.0, w: 1.7, len: 9.6, tilt: 0.42, seed: 0.23 },
+    { bx: 1.0, by: 0.1, z: 4.6, w: 1.3, len: 8.4, tilt: 0.34, seed: 0.47 },
+    { bx: -2.2, by: 0.1, z: 4.3, w: 1.5, len: 8.8, tilt: 0.46, seed: 0.71 }
+  ];
+  for (let i = 0; i < SIDE_SHAFT_COUNT; i++) {
+    const d = defs[i % defs.length];
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: sideVolShared.uColor, uIntensity: sideVolShared.uIntensity, uTime: sideVolShared.uTime,
+        uSeed: { value: d.seed }
+      },
+      vertexShader: VOL_VS, fragmentShader: VOL_FS,
+      transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, fog: false, toneMapped: false
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.frustumCulled = false;
+    m.renderOrder = 3;
+    const sinT = Math.sin(d.tilt), cosT = Math.cos(d.tilt);
+    m.position.set(d.bx + sinT * d.len * 0.5, d.by + cosT * d.len * 0.5, d.z);
+    m.rotation.z = -d.tilt;
+    m.scale.set(d.w, d.len, 1);
+    m.visible = true;
+    sideScene.add(m);
+    sideShafts.push(m);
+  }
+  sideShaftDir = new THREE.Vector3();
+  sideShaftCam = new THREE.Vector3();
+  sideShaftMat4 = new THREE.Matrix4();
+  sideShaftX = new THREE.Vector3();
+  sideShaftZ = new THREE.Vector3();
+}
+
+// boot-time side world: transparent scene, track slab + running path + bevels + lights (soft shadow) + particles + shafts
+function buildSideWorld() {
+  sideScene = new THREE.Scene();
+  sideScene.background = null;
+  sideScene.fog = null;
+  sideCamera = new THREE.PerspectiveCamera(SIDE_FOV, 0.462, 1, 120);
+  sideCamera.position.set(0, 10.85, 21.19);
+  sideCamera.lookAt(0, 5.5, 0);
+
+  sideLights = {
+    hemi: new THREE.HemisphereLight(0xffffff, 0x888888, 1.4),
+    dir: new THREE.DirectionalLight(0xffffff, 2.6),
+    ambient: new THREE.AmbientLight(0xffffff, 0.3)
+  };
+  sideLights.dir.castShadow = true;
+  sideLights.dir.shadow.mapSize.set(1024, 1024);
+  sideLights.dir.shadow.radius = 4;
+  sideLights.dir.shadow.bias = -0.0006;
+  sideLights.dir.shadow.normalBias = 0.035;
+  const sc = sideLights.dir.shadow.camera;
+  sc.left = -12; sc.right = 12; sc.top = 10; sc.bottom = -10; sc.near = 1; sc.far = 60;
+  sc.updateProjectionMatrix();
+  sideLights.dir.target.position.set(1.6, 0, 1.0);
+  sideLights.dir.position.set(-4.0, 13.0, -4.0);
+  sideScene.add(sideLights.hemi, sideLights.dir, sideLights.ambient, sideLights.dir.target);
+
+  // --- ground slab (grass / ice tundra / sand / snow) + running path strip, both receiving the soft shadow ---
+  const depth = SIDE_Z_FRONT - SIDE_Z_BACK;
+  const zMid = (SIDE_Z_FRONT + SIDE_Z_BACK) / 2;
+  const groundGeo = new THREE.PlaneGeometry(SIDE_TRACK_W, depth);
+  groundGeo.rotateX(-Math.PI / 2);
+  sideGroundMesh = new THREE.Mesh(groundGeo, null);
+  sideGroundMesh.position.set(0, -0.012, zMid);
+  sideGroundMesh.receiveShadow = true;
+  sideScene.add(sideGroundMesh);
+
+  const pathDepth = SIDE_PATH_NEAR - SIDE_PATH_FAR;
+  const pathMid = (SIDE_PATH_NEAR + SIDE_PATH_FAR) / 2;
+  const pathGeo = new THREE.PlaneGeometry(SIDE_TRACK_W, pathDepth);
+  pathGeo.rotateX(-Math.PI / 2);
+  sidePathMesh = new THREE.Mesh(pathGeo, null);
+  sidePathMesh.position.set(0, 0.006, pathMid);
+  sidePathMesh.receiveShadow = true;
+  sideScene.add(sidePathMesh);
+
+  // --- beveled curbs: back curb (far edge of the track, near the ground line) + front bevel (bottom of the screen) ---
+  sideCurbMat = new THREE.MeshStandardMaterial({ color: 0x8d94a8, roughness: 0.82, metalness: 0.03, normalMap: detailNormalTex });
+  sideCurbMat.normalScale.set(0.6, 0.6);
+  detailMats.push({ mat: sideCurbMat, factor: 0.6 });
+  const backCurbGeo = roundedBoxGeo(SIDE_TRACK_W, 0.22, 0.34, 0.10, 0.06);
+  sideBackCurb = new THREE.Mesh(backCurbGeo, sideCurbMat);
+  sideBackCurb.position.set(0, 0.10, -0.94);
+  sideBackCurb.receiveShadow = true;
+  sideScene.add(sideBackCurb);
+  sideRailMat = new THREE.MeshBasicMaterial({ color: 0xffdd46, toneMapped: false });
+  sideBackRail = new THREE.Mesh(new THREE.BoxGeometry(SIDE_TRACK_W, 0.05, 0.05), sideRailMat);
+  sideBackRail.position.set(0, 0.30, -0.94);
+  sideScene.add(sideBackRail);
+  const frontCurbGeo = roundedBoxGeo(SIDE_TRACK_W, 0.26, 0.55, 0.12, 0.07);
+  sideFrontCurb = new THREE.Mesh(frontCurbGeo, sideCurbMat);
+  sideFrontCurb.position.set(0, 0.02, 4.95);
+  sideFrontCurb.receiveShadow = true;
+  sideScene.add(sideFrontCurb);
+  sideFrontRail = new THREE.Mesh(new THREE.BoxGeometry(SIDE_TRACK_W, 0.05, 0.05), sideRailMat);
+  sideFrontRail.position.set(0, 0.25, 4.68);
+  sideScene.add(sideFrontRail);
+
+  // --- per-env procedural PBR materials (terrain albedo/normal/roughness + running-path set) ---
+  sideAssets = {};
+  for (const env of Object.keys(ENV_CFG)) {
+    const cfg = ENV_CFG[env];
+    const g = generateTerrainTextures(env);
+    const gMap = makeTex(g.mapCanvas, true);
+    const gNor = makeTex(g.normalCanvas, false);
+    const gRgh = makeTex(g.roughCanvas, false);
+    const gTile = 1.7;
+    gMap.repeat.set(SIDE_TRACK_W / gTile, depth / gTile);
+    gNor.repeat.copy(gMap.repeat); gRgh.repeat.copy(gMap.repeat);
+    const groundMat = new THREE.MeshStandardMaterial({
+      map: gMap, normalMap: gNor, roughnessMap: gRgh,
+      roughness: 1.0, metalness: 0.0, color: 0xffffff,
+      envMapIntensity: cfg.envMapIntensity * 0.7
+    });
+    groundMat.normalScale.set(cfg.normalScale * 0.8, cfg.normalScale * 0.8);
+    const pr = generateSidePathTextures(env);
+    const pMap = makeTex(pr.mapCanvas, true);
+    const pNor = makeTex(pr.normalCanvas, false);
+    const pRgh = makeTex(pr.roughCanvas, false);
+    const pTile = 2.2;
+    pMap.repeat.set(SIDE_TRACK_W / pTile, 1);
+    pNor.repeat.copy(pMap.repeat); pRgh.repeat.copy(pMap.repeat);
+    const pathMat = new THREE.MeshStandardMaterial({
+      map: pMap, normalMap: pNor, roughnessMap: pRgh,
+      roughness: 1.0, metalness: 0.02, color: 0xffffff,
+      envMapIntensity: cfg.envMapIntensity
+    });
+    pathMat.normalScale.set(cfg.normalScale * 0.9, cfg.normalScale * 0.9);
+    sideAssets[env] = {
+      groundMat, pathMat,
+      groundTex: [gMap, gNor, gRgh], pathTex: [pMap, pNor, pRgh],
+      groundTile: gTile, pathTile: pTile
+    };
+  }
+
+  buildSideParticles();
+  buildSideShafts();
+}
+
+// per-env side scene tuning (lights / environment / track materials / particle colors / shaft intensity)
+function applySideEnv(env) {
+  const asset = envAssets[env] || envAssets.day;
+  const cfg = asset.cfg;
+  sideEnv = envAssets[env] ? env : 'day';
+  const sa = sideAssets[sideEnv];
+  if (!sa) return;
+  sideGroundMesh.material = sa.groundMat;
+  sidePathMesh.material = sa.pathMat;
+  sideScene.environment = asset.hdri;
+  if (typeof sideScene.environmentIntensity === 'number') sideScene.environmentIntensity = cfg.envIntensity;
+
+  // lights — same env color script as z3d; shadow falls to the front-right (+X, +Z) so it reads on the path
+  sideLights.hemi.color.set(cfg.hemiSky);
+  sideLights.hemi.groundColor.set(cfg.hemiGround);
+  sideLights.hemi.intensity = cfg.hemiInt * 1.05;
+  sideLights.dir.color.set(cfg.dirColor);
+  sideLights.dir.intensity = cfg.dirInt;
+  sideLights.ambient.color.set(cfg.ambient);
+  sideLights.ambient.intensity = cfg.ambientInt;
+  const dp = cfg.dirPos;
+  const lx = dp[0], ly = dp[1], lz = -(Math.abs(dp[2]) + 4);
+  const ll = Math.hypot(lx, ly, lz) || 1;
+  const ld = 18;
+  const tp = sideLights.dir.target.position;
+  sideLights.dir.position.set(tp.x + (lx / ll) * ld, tp.y + (ly / ll) * ld, tp.z + (lz / ll) * ld);
+
+  sideCurbMat.color.set(cfg.curb);
+  sideRailMat.color.set(cfg.rail);
+
+  seedSideAmbient(sideEnv);
+  seedSideSplashCfg(sideEnv);
+  if (sideVolShared) {
+    const vc = VOL_CFG[sideEnv] || VOL_CFG.day;
+    sideVolShared.uColor.value.set(vc.color);
+    sideVolShared.uIntensity.value = Math.round(vc.intensity * 0.36 * 1000) / 1000;
+    for (let i = 0; i < sideShafts.length; i++) sideShafts[i].visible = true;
+  }
+}
+
+function seedSideAmbient(env) {
+  if (!sideAmbGeo || !sideAmbMat || !sideScene) return;
+  const c = AMBIENT_CFG[env] || AMBIENT_CFG.day;
+  const count = Math.min(SIDE_AMB_MAX, Math.round(c.count * 0.55));
+  sideAmb.count = count;
+  sideAmb.env = env;
+  sideAmb.swayFreq = c.swayFreq * 0.8;
+  for (let i = 0; i < count; i++) {
+    const r1 = hash2(i, 7, 91), r2 = hash2(i, 13, 151), r3 = hash2(i, 19, 241);
+    const r4 = hash2(i, 29, 331), r5 = hash2(i, 41, 431), r6 = hash2(i, 53, 541);
+    const r7 = hash2(i, 61, 641), r8 = hash2(i, 71, 751), r9 = hash2(i, 83, 851);
+    const i3 = i * 3;
+    sideAmbPos[i3] = -8.5 + r1 * 19;
+    sideAmbPos[i3 + 1] = 0.25 + r2 * 8.6;
+    sideAmbPos[i3 + 2] = 0.3 + r3 * 4.2;
+    const spd = 0.35 + r4 * 0.5;
+    sideAmbVel[i3] = mix(c.vxLo, c.vxHi, r5) * spd - 0.22;
+    sideAmbVel[i3 + 1] = mix(c.vyLo, c.vyHi, r6) * 0.42;
+    sideAmbVel[i3 + 2] = 0;
+    sideAmbSway[i] = c.swayAmp * (0.4 + r7 * 0.7) * 0.8;
+    sideAmbSize[i] = mix(c.sizeLo, c.sizeHi, r8) * 1.15;
+    sideAmbAlpha[i] = 0.45 + r9 * 0.45;
+    sideAmbPhase[i] = hash2(i, 97, 953);
+  }
+  sideAmbGeo.setDrawRange(0, count);
+  sideAmbGeo.attributes.position.needsUpdate = true;
+  sideAmbGeo.attributes.aSize.needsUpdate = true;
+  sideAmbGeo.attributes.aAlpha.needsUpdate = true;
+  sideAmbGeo.attributes.aPhase.needsUpdate = true;
+  sideAmbMat.uniforms.uColor.value.set(c.color);
+  sideAmbMat.uniforms.uOpacity.value = Math.min(0.62, c.opacity * 0.62);
+  sideAmbMat.uniforms.uTwinkle.value = c.twinkle;
+  sideAmbMat.blending = c.additive ? THREE.AdditiveBlending : THREE.NormalBlending;
+  sideAmbPts.visible = count > 0;
+}
+
+function seedSideSplashCfg(env) {
+  if (!sideSplashMat || !sideSplash) return;
+  const c = SPLASH_CFG[env] || SPLASH_CFG.day;
+  sideSplash.cfg = c;
+  sideSplashMat.uniforms.uColor.value.set(c.color);
+  sideSplashMat.uniforms.uOpacity.value = c.opacity;
+}
+
+// re-parent the shared boot-built objects (entity pools + AO discs + runner rig + zombies) between the two scenes
+function useSceneForSide() {
+  if (!sideScene || !pools || !player) return;
+  for (let i = 0; i < pools.allMeshes.length; i++) {
+    const it = pools.allMeshes[i];
+    sideScene.add(it.obj);
+    if (it.ao) sideScene.add(it.ao);
+  }
+  sideScene.add(player.root);
+  sideScene.add(player.shadow);
+  for (let i = 0; i < zombiePool.length; i++) sideScene.add(zombiePool[i]);
+  for (let i = 0; i < lastVisiblePool.length; i++) {
+    const o = lastVisiblePool[i];
+    o.visible = false;
+    const ao = o.userData.ao;
+    if (ao) ao.visible = false;
+  }
+  lastVisiblePool.length = 0;
+  for (let i = 0; i < zombiePool.length; i++) zombiePool[i].visible = false;
+  sideSplash.prevAir = false;
+  sideAtmLastNow = 0;
+  sideSceneMode = true;
+}
+
+function useSceneForZ3d() {
+  if (!sideSceneMode) return;
+  for (let i = 0; i < pools.allMeshes.length; i++) {
+    const it = pools.allMeshes[i];
+    scene.add(it.obj);
+    if (it.ao) scene.add(it.ao);
+  }
+  scene.add(player.root);
+  scene.add(player.shadow);
+  for (let i = 0; i < zombiePool.length; i++) { scene.add(zombiePool[i]); zombiePool[i].visible = false; }
+  for (let i = 0; i < lastVisiblePool.length; i++) {
+    const o = lastVisiblePool[i];
+    o.visible = false;
+    const ao = o.userData.ao;
+    if (ao) ao.visible = false;
+  }
+  lastVisiblePool.length = 0;
+  // restore the z3d runner rig defaults (side mode rescales / re-orients the shared rig)
+  player.root.scale.setScalar(0.95);
+  player.body.visible = true;
+  player.flame.rotation.x = Math.PI / 2;
+  player.flame.position.set(0, 1.0, 0.75);
+  player.flameBlue.rotation.x = 0;
+  player.flameBlue.position.set(0.22, 0.9, 0.62);
+  player.scarfTail.position.set(0.24, 1.40, 0.12);
+  player.shadow.material.opacity = 0.55;
+  player.shadow.scale.set(2.0, 1, 2.0);
+  sideSceneMode = false;
+}
+
+// camera calibration: at any w×h, the plane z=0 maps 1:1 to game px (world x = (px - w/2)·SIDE_PX)
+// and the ground line (y=0, z=0) lands on py = h · 0.82 (same as stageMetrics.groundY).
+function calibrateSideCamera(w, h) {
+  const tanH = Math.tan(SIDE_FOV * Math.PI / 360);
+  const th = SIDE_PITCH, s = Math.sin(th), c = Math.cos(th);
+  const R1 = (h * SIDE_PX) / (2 * tanH);
+  const ndcG = 1 - 2 * SIDE_GROUND_FRAC; // -0.64 → py = 0.82 h
+  const yv = ndcG * R1 * tanH;
+  const H = -c * yv + s * R1;
+  const D = s * yv + c * R1;
+  sideCamCal.w = w; sideCamCal.h = h; sideCamCal.H = H; sideCamCal.D = D; sideCamCal.R1 = R1; sideCamCal.tanH = tanH;
+  sideCamera.fov = SIDE_FOV;
+  sideCamera.aspect = w / h;
+  sideCamera.near = Math.max(0.5, D * 0.05);
+  sideCamera.far = D + 70;
+  sideCamera.updateProjectionMatrix();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  sidePxPerUnit = Math.round((h * dpr) / (2 * tanH));
+}
+
+function updateSideScene(now, w, h) {
+  const t = now * 0.001;
+  const g = GameState;
+  if (sideCamCal.w !== w || sideCamCal.h !== h) calibrateSideCamera(w, h);
+  if (sideCamCal.w !== w || sideCamCal.h !== h) calibrateSideCamera(w, h);
+  // camera is fixed at world x = 0 → on the z=0 plane screen px maps 1:1 to world x = (px − w/2)·SIDE_PX
+  // (the runner sits at the game's runnerX = 22% column, world x = (runnerX − w/2)·SIDE_PX)
+  sideCamera.position.set(0, sideCamCal.H, sideCamCal.D);
+  sideCamera.lookAt(0, sideCamCal.H - sideCamCal.D * Math.tan(SIDE_PITCH), 0);
+
+  // track scroll: entities travel speed*dt px → distance*28 px → world units (texture offset.x scrolls left with them)
+  const distPx = (typeof g.distance === 'number' ? g.distance : 0) * 28;
+  sideScroll = distPx * SIDE_PX;
+  const sa = sideAssets[sideEnv];
+  if (sa) {
+    const gx = (sideScroll / sa.groundTile) % 1;
+    const px = (sideScroll / sa.pathTile) % 1;
+    for (let i = 0; i < 3; i++) { sa.groundTex[i].offset.x = gx; sa.pathTex[i].offset.x = px; }
+  }
+
+  updateSidePlayer(t, now);
+  updateSideEntities(t, now);
+  updateSideZombies(t);
+  updateSideAtmosphere(t, now);
+}
+
+function updateSidePlayer(t, now) {
+  if (!player) return;
+  const g = GameState;
+  const w = sideCamCal.w;
+  const rY = (typeof runnerY === 'number') ? runnerY : 0;
+  const rVy = (typeof runnerVy === 'number') ? runnerVy : 0;
+  const bob = (typeof bobPhase === 'number') ? bobPhase : 0;
+  const playing = g.screen === 'playing';
+  const airborne = rY > 1;
+  const rpx = (typeof getRunnerX === 'function') ? getRunnerX() : w * 0.22;
+  const wx = (rpx - w / 2) * SIDE_PX;
+  const baseY = rY * SIDE_PX;
+  const runBob = (playing && !airborne) ? Math.abs(Math.sin(bob)) * 0.05 : 0;
+
+  player.root.scale.setScalar(0.46);
+  player.root.position.set(wx, baseY + runBob, 0);
+  // 3/4 right view: the vinyl-toy face (local +Z) turns 49° toward the running direction (+X) so both the face
+  // and the stride read from the side camera; small forward lean + jump pitch
+  const lean = airborne ? clamp(rVy / 12000, -0.10, 0.10) : 0.05 + Math.sin(bob) * 0.015;
+  player.root.rotation.set(lean, 0.72, 0);
+
+  // squishy vinyl-toy squash & stretch
+  const sq = airborne ? (1 + clamp(rVy / 6000, -0.09, 0.09)) : (1 + Math.sin(bob * 2) * 0.028);
+  const inv = 1 / Math.sqrt(sq);
+  player.body.scale.set(inv, sq, inv);
+
+  // limb swing (local X rotation → world XY plane = side-view stride)
+  const stride = airborne ? 0 : Math.sin(bob);
+  if (airborne) {
+    player.legs[0].rotation.x = -0.62;
+    player.legs[1].rotation.x = 0.52;
+    player.arms[0].rotation.x = -1.9;
+    player.arms[1].rotation.x = -1.35;
+    player.arms[0].rotation.z = 0.55;
+    player.arms[1].rotation.z = -0.55;
+  } else {
+    const sway = stride * 0.95;
+    player.legs[0].rotation.x = sway;
+    player.legs[1].rotation.x = -sway;
+    player.arms[0].rotation.x = -stride * 1.05;
+    player.arms[1].rotation.x = stride * 1.05;
+    player.arms[0].rotation.z = 0.25 + Math.abs(stride) * 0.14;
+    player.arms[1].rotation.z = -(0.25 + Math.abs(stride) * 0.14);
+  }
+  // head bob + pom-pom jiggle
+  player.head.rotation.z = Math.sin(bob) * 0.04;
+  player.head.rotation.x = airborne ? 0.08 : Math.sin(bob * 2) * 0.035;
+  player.head.position.y = 1.92 + (airborne ? 0 : Math.abs(Math.sin(bob * 2)) * 0.025);
+  const pomSq = 1 + Math.sin(bob * 2 + 0.8) * 0.07;
+  player.pom.scale.set(1 / Math.sqrt(pomSq), pomSq, 1 / Math.sqrt(pomSq));
+
+  // scarf streams backward: flip the tail group toward local -Z (which the +90° yaw maps to world -X = behind the runner)
+  const boostOn = !!g.turboActive || ((typeof boostTimer === 'number') && boostTimer > 0);
+  const waveSpeed = boostOn ? 13 : (airborne ? 9.5 : 7);
+  const waveAmp = boostOn ? 0.32 : (airborne ? 0.28 : 0.20);
+  player.scarfTail.position.set(0.20, 1.40, -0.10);
+  player.scarfTail.rotation.x = -0.15 + Math.sin(t * waveSpeed * 0.5) * 0.10;
+  player.scarfTail.rotation.y = Math.PI + Math.sin(t * 2.4) * 0.18;
+  for (let i = 0; i < player.scarfSegs.length; i++) {
+    const seg = player.scarfSegs[i];
+    seg.rotation.x = 0.12 + Math.sin(t * waveSpeed - i * 0.9) * waveAmp;
+    seg.rotation.y = -0.16 + Math.sin(t * waveSpeed * 0.7 - i * 1.1) * waveAmp * 0.8;
+  }
+
+  // palette sync (same as z3d — face upload changes zPalette colors)
+  if (typeof zPalette !== 'undefined' && zPalette) {
+    if (lastPalette.jacket !== zPalette.jacket) {
+      lastPalette.jacket = zPalette.jacket;
+      player.jacketMat.color.set(zPalette.jacket).lerp(tmpColor.set(0x3fa4f5), 0.55);
+    }
+    if (lastPalette.accent !== zPalette.accent) { lastPalette.accent = zPalette.accent; player.accentMat.color.set(zPalette.accent); }
+    if (lastPalette.cap !== zPalette.cap) { lastPalette.cap = zPalette.cap; player.capMat.color.set(zPalette.cap); }
+    if (lastPalette.hair !== zPalette.hair) { lastPalette.hair = zPalette.hair; player.hairMat.color.set(zPalette.hair); }
+  }
+
+  // soft grounding shadow on the path (shrinks + fades with jump height, same law as the flat DOM shadow)
+  const shScale = clamp(1 - rY / 180, 0.35, 1);
+  player.shadow.position.set(wx, 0.02, 0.02);
+  player.shadow.scale.set(1.30 * shScale, 1, 0.72 * shScale);
+  player.shadow.material.opacity = 0.52 * shScale;
+  player.shadow.visible = true;
+
+  // shield bubble / turbo flame trailing behind (-X)
+  player.shield.visible = !!g.shieldActive;
+  if (player.shield.visible) {
+    const ps = 1 + Math.sin(t * 6) * 0.03;
+    player.shield.scale.set(ps, ps, ps);
+  }
+  player.flame.visible = boostOn;
+  player.flameBlue.visible = boostOn;
+  if (boostOn) {
+    player.flame.rotation.x = -Math.PI / 2;
+    player.flame.position.set(0, 1.02, -0.72);
+    player.flameBlue.rotation.x = -Math.PI / 2;
+    player.flameBlue.position.set(0.20, 0.9, -0.58);
+    const fs = 0.9 + Math.sin(t * 26) * 0.16;
+    player.flame.scale.set(1, fs, 1);
+    player.flameBlue.scale.set(1, 0.85 + Math.sin(t * 31 + 1) * 0.14, 1);
+  }
+  // invulnerability blink
+  const invT = (typeof invulnTimer === 'number') ? invulnTimer : 0;
+  if (invT > 0 && !boostOn && playing) {
+    player.body.visible = (Math.sin(t * 22) > -0.35);
+  } else {
+    player.body.visible = true;
+  }
+}
+
+// read-only mapping of the live 2D `entities` array (x,y,w,h in game px) onto the shared 3D vinyl-toy pools
+function updateSideEntities(t, now) {
+  for (let i = 0; i < lastVisiblePool.length; i++) {
+    const o = lastVisiblePool[i];
+    o.visible = false;
+    const ao = o.userData.ao;
+    if (ao) ao.visible = false;
+  }
+  lastVisiblePool.length = 0;
+  const st = sideEntityStats;
+  st.obs = 0; st.coin = 0; st.star = 0; st.powerup = 0; st.total = 0;
+  if (typeof entities === 'undefined' || !entities) return;
+  const w = sideCamCal.w;
+  const counters = { coin: 0, star: 0 };
+  const puCounters = {};
+  const obsCounters = {};
+
+  for (let i = 0; i < entities.length; i++) {
+    const ent = entities[i];
+    if (!ent || ent.collected) continue;
+    let item = null;
+    if (ent.type === 'coin') {
+      if (counters.coin >= pools.coin.length) continue;
+      item = pools.coin[counters.coin++];
+    } else if (ent.type === 'star') {
+      if (counters.star >= pools.star.length) continue;
+      item = pools.star[counters.star++];
+    } else if (ent.type === 'powerup') {
+      const arr = pools.powerup[ent.kind];
+      if (!arr) continue;
+      const k = puCounters[ent.kind] || 0;
+      if (k >= arr.length) continue;
+      puCounters[ent.kind] = k + 1;
+      item = arr[k];
+    } else if (ent.type === 'obs') {
+      const arr = pools.obs[ent.kind] || pools.obs.crate;
+      const k = obsCounters[ent.kind] || 0;
+      if (k >= arr.length) continue;
+      obsCounters[ent.kind] = k + 1;
+      item = arr[k];
+    } else {
+      continue;
+    }
+    const obj = item.obj;
+    obj.visible = true;
+    lastVisiblePool.push(obj);
+
+    const wx = (ent.x - w / 2) * SIDE_PX;
+    const baseY = (ent.y || 0) * SIDE_PX;
+    const sc = (ent.w * SIDE_PX) / (item.designW || 1);
+    const bobT = Math.sin(t * 4 + ent.x * 0.04);
+
+    // grounding AO disc — shrinks + fades as the token / obstacle is lifted off the ground
+    const ao = item.ao || obj.userData.ao;
+    if (ao) {
+      const hFade = clamp(1 - baseY / 3.4, 0.35, 1);
+      const aoBase = (ent.type === 'obs') ? Math.max(item.designW, item.designH * 0.8) * 0.58 : item.designW * 0.52;
+      const s = aoBase * sc;
+      ao.visible = true;
+      ao.position.set(wx, 0.024, 0.03);
+      ao.scale.set(s, 1, s * 0.68);
+      ao.material.opacity = (ent.type === 'obs' ? 0.44 : 0.36) * (0.35 + 0.65 * hFade);
+    }
+
+    if (ent.type === 'coin') {
+      obj.scale.setScalar(sc);
+      obj.position.set(wx, baseY + ent.h * 0.5 * SIDE_PX + bobT * 0.025, 0);
+      obj.rotation.set(0, t * 5.2 + ent.x * 0.03, Math.sin(t * 2.2 + ent.x * 0.02) * 0.08);
+      st.coin++;
+    } else if (ent.type === 'star') {
+      obj.scale.setScalar(sc);
+      obj.position.set(wx, baseY + ent.h * 0.5 * SIDE_PX + bobT * 0.045, 0);
+      obj.rotation.set(0, t * 2.6 + ent.x * 0.02, Math.sin(t * 3 + ent.x * 0.02) * 0.16);
+      st.star++;
+    } else if (ent.type === 'powerup') {
+      obj.scale.setScalar(sc);
+      obj.position.set(wx, baseY + ent.h * 0.5 * SIDE_PX + bobT * 0.045, 0);
+      obj.rotation.set(0, -0.35 + Math.sin(t * 1.3 + ent.x * 0.01) * 0.25, 0);
+      const ring = obj.userData.ring;
+      if (ring) ring.rotation.z = t * 2.4;
+      const icon = obj.userData.icon;
+      if (icon) {
+        icon.position.y = Math.sin(t * 3 + ent.x * 0.02) * 0.04;
+        icon.rotation.y = Math.sin(t * 1.7) * 0.5;
+      }
+      st.powerup++;
+    } else if (ent.type === 'obs') {
+      obj.scale.setScalar(sc);
+      obj.position.set(wx, baseY, 0);
+      obj.rotation.set(0, -0.72, 0); // 3/4 view: front turned toward the runner (left) and the camera
+      const parts = item.parts;
+      if (item.kind === 'drone' && parts && parts.rotors) {
+        for (let r = 0; r < parts.rotors.length; r++) parts.rotors[r].rotation.y = t * 34 * (parts.rotors[r].userData.spinSign || 1);
+      } else if (item.kind === 'bird' && parts) {
+        const flap = Math.sin(t * 14) * 0.75;
+        parts.wingL.rotation.z = -flap;
+        parts.wingR.rotation.z = flap;
+      } else if (item.kind === 'bomb' && parts && parts.spark) {
+        const s = 0.85 + Math.sin(t * 18) * 0.35;
+        parts.spark.scale.set(s, s, s);
+      } else if (item.kind === 'squirrel' && parts && parts.tail) {
+        parts.tail.rotation.z = -0.4 + Math.sin(t * 5 + ent.x * 0.02) * 0.12;
+      }
+      st.obs++;
+    }
+    st.total++;
+  }
+}
+
+// 3D zombie chasers for the side view (same game formula as the flat DOM chasers: baseX = -76 + pi*(rx-20+76) - xOff)
+function updateSideZombies(t) {
+  const w = sideCamCal.w;
+  let shown = false;
+  if (GameState.screen === 'playing' || GameState.screen === 'paused' || GameState.screen === 'countdown') {
+    const zd = (typeof zombieDistance === 'number') ? zombieDistance : 100;
+    const p = clamp01((55 - zd) / 55);
+    if (p > 0.02) {
+      shown = true;
+      const rx = (typeof getRunnerX === 'function') ? getRunnerX() : w * 0.22;
+      const frozen = ((typeof freezeTimer === 'number') && freezeTimer > 0);
+      for (let i = 0; i < zombiePool.length; i++) {
+        const g = zombiePool[i];
+        const lag = i * 0.085;
+        const pi = clamp01((p - lag) / (1 - lag));
+        if (pi <= 0.002) { g.visible = false; continue; }
+        g.visible = true;
+        const px = -76 + pi * (rx - 20 + 76) - i * 7;
+        const wx = (px + 20 - w / 2) * SIDE_PX;
+        const bobY = frozen ? 0 : Math.abs(Math.sin(t * 7 + i * 1.37)) * 0.07;
+        g.position.set(wx, bobY, -0.02 - i * 0.06);
+        g.scale.setScalar(0.5 * (1 - i * 0.045));
+        g.rotation.set(0, Math.PI / 2 - 0.30 + Math.sin(t * 3 + i) * 0.08, 0);
+      }
+    }
+  }
+  if (!shown) {
+    for (let i = 0; i < zombiePool.length; i++) zombiePool[i].visible = false;
+  }
+}
+
+function updateSideAtmosphere(t, now) {
+  let dt = (now - sideAtmLastNow) * 0.001;
+  sideAtmLastNow = now;
+  if (!(dt > 0)) dt = 0.016;
+  if (dt > 0.05) dt = 0.05;
+  if (sideVolShared) sideVolShared.uTime.value = t;
+  if (sideAmbMat) {
+    sideAmbMat.uniforms.uTime.value = t;
+    sideAmbMat.uniforms.uPxPerUnit.value = sidePxPerUnit;
+    updateSideAmbient(t, dt);
+  }
+  if (sideSplashMat) {
+    sideSplashMat.uniforms.uTime.value = t;
+    sideSplashMat.uniforms.uPxPerUnit.value = sidePxPerUnit;
+    updateSideSplash(dt, t);
+  }
+}
+
+function updateSideAmbient(t, dt) {
+  if (!sideAmbPts || !sideAmbPts.visible) return;
+  const n = sideAmb.count;
+  const f = sideAmb.swayFreq;
+  for (let i = 0; i < n; i++) {
+    const i3 = i * 3;
+    const sway = Math.sin(t * f + sideAmbPhase[i] * 6.2831) * sideAmbSway[i];
+    let x = sideAmbPos[i3] + (sideAmbVel[i3] + sway) * dt;
+    let y = sideAmbPos[i3 + 1] + sideAmbVel[i3 + 1] * dt;
+    if (x < -8.5) x += 19; else if (x > 10.5) x -= 19;
+    if (y > 8.9) y -= 8.6; else if (y < 0.25) y += 8.6;
+    sideAmbPos[i3] = x; sideAmbPos[i3 + 1] = y;
+  }
+  sideAmbGeo.attributes.position.needsUpdate = true;
+}
+
+function emitSideSplash(wx, n, power) {
+  if (!sideSplash || !sideSplash.cfg) return;
+  const c = sideSplash.cfg;
+  for (let k = 0; k < n; k++) {
+    const i = sideSplash.cursor;
+    sideSplash.cursor = (sideSplash.cursor + 1) % SIDE_SPLASH_MAX;
+    const i3 = i * 3;
+    sideSplashPos[i3] = wx - 0.08 + (Math.random() - 0.5) * 0.22;
+    sideSplashPos[i3 + 1] = 0.03 + Math.random() * 0.04;
+    sideSplashPos[i3 + 2] = (Math.random() - 0.5) * 0.26;
+    sideSplashVel[i3] = -(0.25 + Math.random() * 0.85) * power;
+    sideSplashVel[i3 + 1] = (0.8 + Math.random() * 1.25) * power;
+    sideSplashVel[i3 + 2] = (0.2 + Math.random() * 0.7) * power;
+    const ml = 0.28 + Math.random() * 0.30;
+    sideSplashLife[i] = ml;
+    sideSplashMaxLife[i] = ml;
+    sideSplashSize0[i] = mix(c.sizeLo, c.sizeHi, Math.random()) * 1.1;
+    sideSplashPhase[i] = Math.random();
+  }
+}
+
+function updateSideSplash(dt, t) {
+  if (!sideSplashPts || !sideSplash || !sideSplash.cfg) return;
+  const scr = (typeof GameState !== 'undefined') ? GameState.screen : '';
+  const playing = scr === 'playing';
+  const rY = (typeof runnerY === 'number') ? runnerY : 0;
+  const air = rY > 1.5;
+  const w = sideCamCal.w;
+  const rx = (typeof getRunnerX === 'function') ? getRunnerX() : w * 0.22;
+  const wx = (rx - w / 2) * SIDE_PX;
+  const strideMark = (typeof bobPhase === 'number') ? Math.floor(bobPhase / Math.PI) : 0;
+  if (playing && !air && strideMark !== sideSplash.strideIdx) {
+    sideSplash.strideIdx = strideMark;
+    emitSideSplash(wx - 0.04, 2, 0.58 * sideSplash.cfg.power);
+  } else if (playing && air) {
+    sideSplash.strideIdx = strideMark;
+  }
+  if (playing && sideSplash.prevAir && !air) {
+    emitSideSplash(wx, 10, 1.15 * sideSplash.cfg.power);
+  }
+  sideSplash.prevAir = playing ? air : false;
+
+  let active = 0;
+  const g = sideSplash.cfg.gravity;
+  for (let i = 0; i < SIDE_SPLASH_MAX; i++) {
+    if (sideSplashLife[i] <= 0) continue;
+    sideSplashLife[i] -= dt;
+    const i3 = i * 3;
+    if (sideSplashLife[i] <= 0) {
+      sideSplashAlpha[i] = 0;
+      sideSplashSize[i] = 0;
+      sideSplashPos[i3 + 1] = -60;
+      continue;
+    }
+    active++;
+    sideSplashVel[i3 + 1] -= g * dt;
+    sideSplashPos[i3] += sideSplashVel[i3] * dt;
+    sideSplashPos[i3 + 1] += sideSplashVel[i3 + 1] * dt;
+    sideSplashPos[i3 + 2] += sideSplashVel[i3 + 2] * dt;
+    if (sideSplashPos[i3 + 1] < 0.03) {
+      sideSplashPos[i3 + 1] = 0.03;
+      sideSplashVel[i3 + 1] *= -0.32;
+      sideSplashVel[i3] *= 0.6;
+      sideSplashVel[i3 + 2] *= 0.6;
+    }
+    const lf = sideSplashLife[i] / sideSplashMaxLife[i];
+    sideSplashAlpha[i] = Math.min(1, lf * 1.7) * (0.55 + 0.45 * lf);
+    sideSplashSize[i] = sideSplashSize0[i] * (0.55 + 0.55 * lf);
+  }
+  sideSplash.activeCount = active;
+  sideSplashGeo.attributes.position.needsUpdate = true;
+  sideSplashGeo.attributes.aSize.needsUpdate = true;
+  sideSplashGeo.attributes.aAlpha.needsUpdate = true;
 }
 
 // ============================================================================

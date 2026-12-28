@@ -69,6 +69,7 @@ function refreshEntitiesForStage() {
     renderRunner(0);
     updateComboPop();
     if (GameState.viewMode === 'z3d') renderZ3d(performance.now());
+    else if (typeof renderSide3d === 'function') renderSide3d(0);
   }
 }
 
@@ -1051,6 +1052,8 @@ function showScreen(name) {
   successOverlay.classList.toggle('active', name === 'success');
   updateRunnerVisuals();
   syncBgm();
+  // side3d-1.0 — 2D 횡스크롤 3D 렌더 펌프(카운트다운 idle rAF · 일시정지/게임오버 1프레임 갱신)
+  if (typeof onScreenChangeSide3d === 'function') onScreenChangeSide3d(name);
 }
 
 // ================= 3.0 AUTO-SAVE & RESUME (jr_resume_v1) =================
@@ -1858,6 +1861,7 @@ function gameLoop(now) {
   }
 
   updateRunnerVisuals();
+  if (typeof renderSide3d === 'function') renderSide3d(now);
   drawWeather(dt, now);
   rafId = requestAnimationFrame(gameLoop);
 }

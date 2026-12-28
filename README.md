@@ -1,12 +1,12 @@
 # 🏃 JOSHUA RUN
 
-> **Zero-Dependency Mobile-First Endless Runner Web Game (v4.0 + Phase 1+2+3+4 Three.js WebGL · 3D 효과 12/12)**
-> 얼굴 커스터마이징, 오브젝트 풀링(고정 322노드·플레이 중 신규 DOM 0건), 좀비 추격, 파워업 6종, 이어하기, 그리고 5레벨마다 2D ↔ 3D Z축 레이싱으로 시점이 바뀌는 엔드리스 러너입니다. Phase 1에서 3D Z런을 **Three.js WebGL PBR**(프로시저럴 노이즈·노멀 맵·러프니스 맵)로, Phase 2에서 **동글동글 큐트 비닐 토이 3D**(러너·코인·별·파워업·장애물·소나무)와 **AO · HDRI 환경맵 · 소프트 섀도우 · 눈 SSS**로 리모델링했고, Phase 3에서 **빙판·젖은 노면 플래너 리플렉션 · 환경별 3D 파티클(눈보라/모래 먼지/반딧불/꽃가루 + 발밑 스플래시) · 볼류메트릭 라이트(빛줄기·가로등 후광)**를, Phase 4에서 **속도 연동 모션 블러 · 시네마틱 컬러 그레이드(ACES Filmic + 환경별 LUT 틴트)**를 더해 3D 효과 12종을 완성했습니다. WebGL을 못 쓰면 기존 Canvas 2D로 자동 폴백합니다.
+> **Zero-Dependency Mobile-First Endless Runner Web Game (v4.0 + Phase 1+2+3+4 Three.js WebGL · 3D 효과 12/12 + Phase 5 side3d-1.0 좌>>우 횡스크롤 풀 3D)**
+> 얼굴 커스터마이징, 오브젝트 풀링(고정 322노드·플레이 중 신규 DOM 0건), 좀비 추격, 파워업 6종, 이어하기, 그리고 5레벨마다 2D ↔ 3D Z축 레이싱으로 시점이 바뀌는 엔드리스 러너입니다. Phase 1에서 3D Z런을 **Three.js WebGL PBR**(프로시저럴 노이즈·노멀 맵·러프니스 맵)로, Phase 2에서 **동글동글 큐트 비닐 토이 3D**(러너·코인·별·파워업·장애물·소나무)와 **AO · HDRI 환경맵 · 소프트 섀도우 · 눈 SSS**로 리모델링했고, Phase 3에서 **빙판·젖은 노면 플래너 리플렉션 · 환경별 3D 파티클(눈보라/모래 먼지/반딧불/꽃가루 + 발밑 스플래시) · 볼류메트릭 라이트(빛줄기·가로등 후광)**를, Phase 4에서 **속도 연동 모션 블러 · 시네마틱 컬러 그레이드(ACES Filmic + 환경별 LUT 틴트)**를 더해 3D 효과 12종을 완성했습니다. Phase 5(`side3d-1.0`)에서는 **좌>>우 횡스크롤(2D) 모드도 투명 배경 3D**로 렌더해, 사용자 배경 사진 위에 3D 트랙·비닐 토이·소프트 섀도우·파티클/빛줄기를 그대로 합성합니다. WebGL을 못 쓰면 기존 평면 2D / Canvas 2D로 자동 폴백합니다.
 
 - **라이브**: https://githubjoshuapark.github.io/JoshuaRun/
 - **저장소**: https://github.com/GithubJoshuaPark/JoshuaRun
 - **라이선스**: MIT (`LICENSE`)
-- **스택**: 정적 HTML + CSS + Vanilla JS 6모듈 (`index.html` + `css/joshua-run.css` + `js/jr-*.js`) + Phase 1+2+3+4 Three.js 로컬 ES 모듈 (`js/jr-zrun-three.js`, `js/vendor/three.module.min.js` + `three.core.min.js` r185.0 · CDN 0), Web Audio 합성음, Canvas 2D + WebGL2. 프레임워크·번들러·빌드·외부 오디오 파일 0
+- **스택**: 정적 HTML + CSS + Vanilla JS 6모듈 (`index.html` + `css/joshua-run.css` + `js/jr-*.js`) + Phase 1+2+3+4+5 Three.js 로컬 ES 모듈 (`js/jr-zrun-three.js`, `js/vendor/three.module.min.js` + `three.core.min.js` r185.0 · CDN 0), Web Audio 합성음, Canvas 2D + WebGL2. 프레임워크·번들러·빌드·외부 오디오 파일 0
 
 > 현재 구조·상수·DOM·저장소 키의 정본은 [`AGENTS.md`](AGENTS.md)입니다. 이 README는 개요이며, 아래 "1.0 시점 아카이브"보다 `AGENTS.md`가 우선합니다.
 
@@ -35,6 +35,13 @@
   - **⑪ 속도 연동 모션 블러**: 중앙 소실점 기준 7-tap 방사형(zoom) 블러 + 내부 안전 반경 마스크(러너·얼굴 선명 보호, `0.185`·soft `0.155`). 실제 게임 속도(`getCurrentSpeed`)·`boostTimer`·터보·점프 수직속도(`runnerVy`)에서 `uBlurStrength`를 산출 — 일반 `0.002~0.005`, 부스트/고속 `0.015~0.028` 부드럽게 보간, 부스트 시 은은한 스피드라인 림 비녜트. 보조 훅 `JoshuaRunGL.setBoostBlur(amount)`.
   - **⑫ 시네마틱 컬러 그레이드**: 노출 + **ACES Filmic** 톤매핑 → sRGB → S-커브 대비 → 채도 → 환경별 분할 틴트(winter 블루화이트 섀도우+따뜻한 햇살 / desert 코랄·골드 하이라이트+바이올렛 섀도우 / night 딥 인디고 섀도우+네온 시안 하이라이트 / day 선명·청량 채도) → 비녜트. 중앙 얼굴 보호로 피부 톤 유지. 진단: `getInfo().postProcess`.
 - **3D 바로 보기**: `?view=z3d` (예: `?view=z3d&env=snow` · `ice` · `night` · `sunset` · `desert` · `day`)로 접속하면 레벨 6 3D Z런을 바로 시작합니다(일반 흐름의 레벨 6 전환에는 영향 없음).
+- **Phase 5 · `side3d-1.0` 좌>>우 횡스크롤 풀 3D (`viewMode === '2d'`, Lv.1~5 등)**:
+  - **투명 배경 합성**: 같은 `WebGLRenderer({ alpha: true })`·같은 `#zrun-gl-canvas`·두 번째 `THREE.Scene`(background null, clear alpha 0)을 사용해, 사용자 배경 사진(`#wp-layer-a/b`)·스크림·스테이지 장식이 그대로 보이는 투명 캔버스 위에 3D를 합성합니다(`z3d`는 `scene.background` Color로 기존 불투명 HDR 파이프라인 100% 유지).
+  - **기존 3D 에셋 재사용**: 부팅 시 1회 만든 비닐 토이 풀(러너 리그·코인·별·파워업 6종·장애물 9종·좀비 4마리·AO 원반)을 전환 시에만 두 씬 사이에 re-parent해서 그대로 공유합니다(재생성 0, 플레이 중 `createElement` 0).
+  - **화면 px 1:1 카메라**: `SIDE_PX 0.02`(50px=1unit)·`FOV 40°`·`PITCH 14°`·지면선 82%(=`stageMetrics.groundY`)로 z=0 평면이 게임 좌표와 정확히 대응합니다(포트레이트 390×844·가로 844×390 자동 보정). 3D 트랙은 환경 4종의 절차적 알베도/소벨 노멀/러프니스(잔디·설원·사막·얼음 지면 + 점선 러닝 패스) + 뒤·앞 베벨 커브·네온 레일로 이루어지고 `distance`에 맞춰 흘러갑니다.
+  - **소프트 섀도우·파티클·빛줄기**: PBR 방향광 `PCFShadowMap` 1024²·radius 4 + 점프 높이에 따라 축소·페이드되는 러너/엔티티 AO 원반, 은은한 보케 파티클(≤150)·발밑/착지 먼지(32)·가산 빛줄기 3개(배경 가독성을 해치지 않는 투명도).
+  - **물리·판정·HUD 100% 보존**: 점프·더블점프·급강하·충돌·힙박스·점수·레벨·HUD·터치 버튼·스파크/팝·combo-pop은 무변경이며, 3D 레이어는 `entities`·`runnerY`·`getRunnerX()`를 읽기 전용으로 동기화합니다.
+  - **자동 폴백**: WebGL 불가·`webglcontextlost`·렌더 예외·`forceSideFallback()` 시 `#stage.side-gl-active`가 빠지고 기존 flat DOM 2D(러너·지면·스티커 엔티티)가 그대로 보입니다. 진단: `JoshuaRunGL.getSideInfo()`(`version:'side3d-1.0'`).
 - **좀비 추격(3.0)**: 뒤따르는 좀비 4마리(`zombieDistance`), 앞을 막는 워커 장애물(밟기 +350), 하트 3, 게임오버 부활 1회.
 - **파워업 6종**: 🧲 magnet · 🛡️ shield · ⚡ boost · ❄️ freeze · 💣 bomb · 💖 heart.
 - **환경 4종 · 날씨 4종 · 바이옴 4종**: `day/night/desert/winter`, `clear/rain/hail/snow`, `dawn/sunset/neon/cosmos`.
@@ -73,7 +80,7 @@ JoshuaRun/
 │   ├── jr-zrun-weather.js      # 4.0 2D↔3D Z축 레이싱 · 환경/날씨 파티클 · 3D는 JoshuaRunGL.renderFrame() 호출 · ?view=z3d 미리보기
 │   ├── jr-engine.js            # 물리 · 322노드 풀 · 좀비 · 게임 라이프사이클 · 자동 저장
 │   ├── jr-boot.js              # EVENT WIRING + BOOT(+ startZ3dPreview)
-│   ├── jr-zrun-three.js        # Phase 1+2+3+4 ES 모듈: window.JoshuaRunGL · Three.js WebGL 씬 · ①②③ PBR · 큐트 토이 · ④AO ⑤HDRI ⑥소프트섀도우 ⑧눈SSS · ⑦리플렉션 ⑨파티클 ⑩볼류메트릭 · ⑪모션블러 ⑫컬러그레이드 · 자동 폴백
+│   ├── jr-zrun-three.js        # Phase 1+2+3+4+5 ES 모듈: window.JoshuaRunGL · Three.js WebGL 씬 · ①②③ PBR · 큐트 토이 · ④AO ⑤HDRI ⑥소프트섀도우 ⑧눈SSS · ⑦리플렉션 ⑨파티클 ⑩볼류메트릭 · ⑪모션블러 ⑫컬러그레이드 · side3d-1.0 투명 배경 횡스크롤 3D · 자동 폴백
 │   └── vendor/
 │       ├── three.module.min.js # three r185.0 (365,552 B)
 │       ├── three.core.min.js   # three r185.0 (385,390 B)
@@ -95,5 +102,6 @@ JoshuaRun/
 - Phase 2 추가(`390×844` SwiftShader WebGL, 50/50 PASS): `?view=z3d&env=snow`·`env=sunset`에서 `version='phase2-1.0'` · PMREM HDRI 4환경(`scene.environment`·`environmentIntensity` day .75/night 1.05/desert .85/winter .95) · ⑤ AO(텍스처 128·엔티티 원반 102·프롭 인스턴스 80) · SSS 7재질(`#cfe9ff` 0.26 winter / `#ffe0c4` 0.20 desert) · 소프트 섀도(`PCFSoftShadowMap` 요청 → r185 `PCFShadowMap`, 1024², radius 4, 캐스터 612, 리시버 도로·지형) · 코인 `metalness 0.88`/`roughness 0.18`·4파트 · 별 bevel 0.15/0.17/5 · 파워업 `MeshPhysicalMaterial` clearcoat 1/roughness 0.08/6아이콘 · 러너 의상 roughness 0.56~0.70 · 풀 엔티티 102/메시 659 · 플레이 중 `createElement` 0 · 콘솔/페이지 에러 0 · 일반 레벨 6 전환 WebGL 활성 · 2D 모드 회귀 0 · 가로 844×390 넘침 0px. (r185 `PCFSoftShadowMap` 폐기 예고 경고 1회는 정상)
 - Phase 3 추가(`390×844` SwiftShader WebGL, 72/72 PASS — WebGL/Phase 3 57 + 2D·폴백·레벨6·가로 회귀 15): `?view=z3d&env=snow|sunset|night`에서 `version='phase3-1.0'` · ⑦ 리플렉션(256² RT, winter 0.48 / night 0.36 / day 0.12 / desert 0.055, `renderedCount` 증가, 4환경 전환 적용) · ⑨ 파티클(winter 300 · desert 280 · night 240 · day 220, 스플래시 48 · 발밑 방출 · 착지 버스트) · ⑩ 볼류메트릭(빛줄기 6 · night 가로등 후광 콘 3 표시, winter/sunset/day 0) · 플레이 중 `createElement` 0 · 콘솔/페이지/요청 에러 0 · 가로 넘침 0px · 컨텍스트 손실 및 WebGL 비활성 자동 2D 폴백 · 기본 2D 회귀 0 · 일반 레벨 6 전환 WebGL 활성 · 가로 844×390 넘침 0px. 스크린샷 `downloads/jr-phase3-{snow,sunset,night}-390.png`.
 - Phase 4 추가(`390×844` SwiftShader WebGL, 94/94 PASS — 메인 79 + 2D·폴백·레벨6·가로 회귀 15): `?view=z3d&env=snow|sunset|night`에서 `version='phase4-1.0'` · `postProcess.enabled=true`·`failed=false`·`toneMapping='aces'` · 환경별 `gradeEnv`·`vignette`·`grade`(노출·대비·채도·틴트·섀도우/하이라이트 틴트) 전환(day/night/desert/winter) · `rtSize` 780×1688(dpr 2 캡)·리사이즈 1688×780 왕복 갱신 · 일반 주행 `blurStrength 0.0038`(0.002~0.005) → ⚡ boost `0.0256`(boostFactor 0.89) → 터보 중간값 → 감쇠 복귀 · 점프 `runnerVy` 소폭 증가(0.0041→0.0057) · `setBoostBlur(1)` 훅 0.0244·해제 복귀 · Phase 1~3 회귀 전 항목 통과 · 플레이 중 `createElement` 0 · 콘솔/페이지/요청 에러 0 · 가로 넘침 0px · 컨텍스트 손실·WebGL 비활성 자동 2D 폴백 · 기본 2D 회귀 0 · 일반 레벨 6 전환 WebGL 활성. 스크린샷 `downloads/jr-phase4-{snow,sunset,night}-390.png`.
+- Phase 5(`side3d-1.0`) 추가(`390×844` · `844×390` SwiftShader WebGL, 92/92 PASS — side3d 메인 31 + z3d/폴백/전환/가로 회귀 61): 좌>>우(2D) 모드에서 `JoshuaRunGL.isSideActive()===true`·`getSideInfo().version==='side3d-1.0'`·`alpha` 컨텍스트·clearAlpha 0 · 배경 사진 투명 보존(flat 기준 픽셀 최대 차 2) · 3D 트랙 PBR 맵 4환경 전환·스크롤 · 러너 3D 리그(얼굴 텍스처·screenPx 86·점프 `runnerY`→worldY 1:1·그림자 축소/페이드) · 엔티티 풀 매핑·착지 먼지·파티클/빛줄기 · 플레이 중 `createElement` 0 · 에러 0 · 넘침 0px · 일시정지/재개 · `z3d` 3환경 회귀(phase4-1.0·12/12, `sceneChildren` 251↔41 왕복) · WebGL 비활성·컨텍스트 손실·`forceSideFallback` 시 flat DOM 폴백 · 레벨 6/11/16 전환 · 가로 844×390. 스크린샷 `downloads/jr-side3d-{start,play,z3d-snow}-390.png`.
 - 가로 844×390에서 시작·플레이·일시정지 화면이 잘리지 않는지 확인.
 - 절차: `.agents/skills/verify-mobile-390/SKILL.md`, 튜닝·풀링 규칙: `.agents/skills/game-tuning-and-pooling/SKILL.md`.
