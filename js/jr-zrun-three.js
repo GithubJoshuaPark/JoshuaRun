@@ -1,13 +1,17 @@
-// ===== Joshua Run · jr-zrun-three.js — Phase 1: Three.js WebGL core + procedural noise / normal / roughness (PBR) =====
+// ===== Joshua Run · jr-zrun-three.js — Phase 2: cute vinyl-toy 3D remodelling + AO / HDRI / soft shadow / snow SSS =====
 // ES module (loaded with <script type="module"> after the 6 classic scripts). Provides window.JoshuaRunGL:
 //   isAvailable() / isActive() / renderFrame(now) / getInfo() / simulateContextLoss() / forceFallback(reason)
 // Phase 1 scope: ① procedural noise albedo/height (tileable fBM, offscreen canvas) · ② Sobel normal maps with
 // 3-lane track grooves · ③ roughness map (ice 0.08–0.20 / snow 0.72–0.92 / tracks·road·rock 0.85–0.96).
+// Phase 2 scope: chubby vinyl-toy runner (glass face dome · pom-pom beanie · ear muffs · scarf tail) · beveled gold
+// coins · puffy cushion stars · glass-marble powerups · rounded obstacle 9 kinds · snow-dome pines / smooth pebbles -
+// ④ AO grounding discs (radial alpha canvas + road edge/rut AO) · ⑤ PMREM procedural HDRI environment per env -
+// ⑥ PCFSoftShadowMap soft shadows (1024² · radius 4) · ⑧ snow subsurface scattering (wrap + rim tint).
 // The existing 2D Canvas Z-run renderer stays intact and is the automatic fallback (zero black screen).
 
 import * as THREE from 'three';
 
-const JR_GL_VERSION = 'phase1-1.0';
+const JR_GL_VERSION = 'phase2-1.0';
 
 // ---------- world mapping (read-only view over the classic global game state) ----------
 const GL_ROAD_W = 5.0;
@@ -29,13 +33,15 @@ const ENV_CFG = {
     label: '도로/아스팔트 · 초원',
     sky: ['#0d63d6', '#4fb2ff', '#c9edff'], horizon: '#c9edff', fog: '#b7e2fb',
     hemiSky: '#cfeaff', hemiGround: '#4f7a40', hemiInt: 0.9,
-    dirColor: '#fff0c2', dirInt: 2.0, dirPos: [-7, 15, 7],
+    dirColor: '#fff0c2', dirInt: 2.0, dirPos: [-10, 15, 2],
     ambient: '#ffffff', ambientInt: 0.12, exposure: 0.95,
     sunColor: '#fff2a0', sunPos: [34, 44, -140], sunSize: 5.5, sunHalo: true,
     stars: false, clouds: true, cloudColor: '#ffffff', cloudOpacity: 0.85,
     curb: '#7d859c', rail: '#ffdd46', rail2: '#ffffff', dash: '#ffffff',
     lamp: '#fff3b0', normalScale: 1.15, detailScale: 0.55,
-    envMapIntensity: 0.5,
+    envMapIntensity: 0.6, envIntensity: 0.75,
+    sss: { color: '#e8f6ff', strength: 0.10 },
+    hdri: { groundTop: '#6a9a55', ground: '#4d7a3e', groundFar: '#355a2c', glow: '#fff4b0', band: '#fff6cf', cloud: '#ffffff', clouds: true, stars: false, milky: false },
     propTint: null, terrain: 'grass',
     props: { trees: 16, lamps: 8, rocks: 12, cacti: 0, snow: false, posts: 24 },
     mountain: '#5f8fc4'
@@ -44,43 +50,49 @@ const ENV_CFG = {
     label: '얼음/빙판 · 네온 야간',
     sky: ['#020518', '#0a1848', '#1b3a86'], horizon: '#122a66', fog: '#0a1640',
     hemiSky: '#4b78ff', hemiGround: '#0a0f2c', hemiInt: 0.75,
-    dirColor: '#8fd8ff', dirInt: 2.1, dirPos: [6, 13, 9],
+    dirColor: '#8fd8ff', dirInt: 2.1, dirPos: [10, 14, 2],
     ambient: '#6f90ff', ambientInt: 0.12, exposure: 1.05,
     sunColor: '#e8f1ff', sunPos: [28, 42, -140], sunSize: 5, sunHalo: true,
     stars: true, clouds: false, cloudColor: '#7f9bff', cloudOpacity: 0.25,
     curb: '#28346a', rail: '#53f9e6', rail2: '#ff5ea8', dash: '#53f9e6',
     lamp: '#53f9e6', normalScale: 1.45, detailScale: 0.72,
-    envMapIntensity: 1.0,
+    envMapIntensity: 1.0, envIntensity: 1.05,
+    sss: { color: '#bcd4ff', strength: 0.12 },
+    hdri: { groundTop: '#1a2a66', ground: '#0c1438', groundFar: '#060a22', glow: '#bfe4ff', band: '#4f6ee0', cloud: '#7f9bff', clouds: false, stars: true, milky: true },
     propTint: '#2a6a72', terrain: 'ice',
     props: { trees: 8, lamps: 14, rocks: 14, cacti: 0, snow: false, posts: 24 },
     mountain: '#1c2f6e'
   },
   desert: {
-    label: '사막 · 황토 트랙',
-    sky: ['#e2551b', '#ff9a3e', '#ffdf90'], horizon: '#ffc874', fog: '#ffc47a',
-    hemiSky: '#ffd49a', hemiGround: '#7c4518', hemiInt: 0.9,
-    dirColor: '#ffc46a', dirInt: 2.2, dirPos: [-12, 11, 8],
-    ambient: '#ffcf94', ambientInt: 0.12, exposure: 0.93,
-    sunColor: '#ffe9a0', sunPos: [-40, 20, -145], sunSize: 7.5, sunHalo: true,
-    stars: false, clouds: false, cloudColor: '#ffe0b0', cloudOpacity: 0.4,
+    label: '노을/사막 · 황토 트랙',
+    sky: ['#3d2b86', '#b34a86', '#ff9a6b'], horizon: '#ffe2ad', fog: '#ffc99b',
+    hemiSky: '#ffd8b0', hemiGround: '#8a5a3a', hemiInt: 0.9,
+    dirColor: '#ffcf8a', dirInt: 2.2, dirPos: [-12, 11, 2],
+    ambient: '#ffcfae', ambientInt: 0.14, exposure: 0.95,
+    sunColor: '#fff0b8', sunPos: [-40, 18, -145], sunSize: 7.5, sunHalo: true,
+    stars: false, clouds: true, cloudColor: '#ffe6d0', cloudOpacity: 0.55,
     curb: '#b07a3c', rail: '#ffe066', rail2: '#ff7b1c', dash: '#fff2c4',
     lamp: '#ffdd88', normalScale: 1.3, detailScale: 0.62,
-    envMapIntensity: 0.55,
+    envMapIntensity: 0.7, envIntensity: 0.85,
+    sss: { color: '#ffe0c4', strength: 0.20 },
+    hdri: { groundTop: '#e6a468', ground: '#c4814a', groundFar: '#8f5630', glow: '#ffd27a', band: '#ffd9a0', cloud: '#ffe6d0', clouds: true, stars: false, milky: false },
     propTint: null, terrain: 'sand',
     props: { trees: 0, lamps: 4, rocks: 14, cacti: 14, snow: false, posts: 24 },
-    mountain: '#b05e2c'
+    mountain: '#b0697a'
   },
   winter: {
     label: '눈/설원 · 아이스 패치',
     sky: ['#1f74e0', '#6db9ff', '#dff4ff'], horizon: '#d6efff', fog: '#c2e5fb',
     hemiSky: '#d8f0ff', hemiGround: '#7ba3c4', hemiInt: 0.95,
-    dirColor: '#fffaf0', dirInt: 2.15, dirPos: [-6, 15, 8],
+    dirColor: '#fffaf0', dirInt: 2.15, dirPos: [-11, 15, 2],
     ambient: '#cfe8ff', ambientInt: 0.14, exposure: 0.93,
     sunColor: '#fff4c8', sunPos: [30, 40, -140], sunSize: 5.2, sunHalo: true,
     stars: false, clouds: true, cloudColor: '#ffffff', cloudOpacity: 0.9,
     curb: '#cfe6fa', rail: '#7fe3ff', rail2: '#ffffff', dash: '#ffffff',
     lamp: '#bfefff', normalScale: 1.35, detailScale: 0.68,
-    envMapIntensity: 0.8,
+    envMapIntensity: 0.9, envIntensity: 0.95,
+    sss: { color: '#cfe9ff', strength: 0.26 },
+    hdri: { groundTop: '#f4fbff', ground: '#dcefff', groundFar: '#a8cdec', glow: '#ffe6b0', band: '#fff0c8', cloud: '#ffffff', clouds: true, stars: false, milky: false },
     propTint: null, terrain: 'snow',
     props: { trees: 18, lamps: 10, rocks: 12, cacti: 0, snow: true, posts: 24 },
     mountain: '#9cc4e6'
@@ -250,6 +262,20 @@ function generateRoadTextures(env) {
         const ic = [cfg.iceColor[0] + (nFine - 0.5) * 14, cfg.iceColor[1] + (nFine - 0.5) * 14, cfg.iceColor[2] + (nFine - 0.5) * 10];
         col = mix3(col, ic, ice);
       }
+      // ④ AO: soft road-edge occlusion + wider halo shade around the wheel-rut gaps
+      const edgeD = Math.min(u, 1 - u);
+      const edgeAO = 1 - 0.26 * (1 - smoothstep(0.012, 0.095, edgeD));
+      let rutSoft = 0;
+      for (let l = 0; l < 3; l++) {
+        const c = (l + 0.5) / 3;
+        for (let s = -1; s <= 1; s += 2) {
+          const d = Math.abs(u - (c + s * 0.086 + wob));
+          const gs = 1 - smoothstep(0.03, 0.105, d);
+          if (gs > rutSoft) rutSoft = gs;
+        }
+      }
+      const aoMul = edgeAO * (1 - 0.13 * rutSoft);
+      col[0] *= aoMul; col[1] *= aoMul; col[2] *= aoMul;
       if (cfg.speckle && nFine > cfg.speckleHi) { col[0] += 34; col[1] += 34; col[2] += 36; }
       if (cfg.sparkle && ice > 0.45 && nFine > 0.76) { col[0] = Math.min(255, col[0] + 80); col[1] = Math.min(255, col[1] + 78); col[2] = Math.min(255, col[2] + 70); }
       const o = i * 4;
@@ -396,7 +422,11 @@ function generateDetailNormal(size) {
   return makeCanvasPixels(heightToNormal(height, N, 3.0), N);
 }
 
-// ---------- environment map (6-face cube from gradient canvases) + sky dome gradient ----------
+// ---------- ⑤ HDRI sky (procedural equirectangular → PMREM cube) + sky dome gradient ----------
+function hexToRgba(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+}
 function makeSkyGradientCanvas(colors, horizon, size) {
   const c = document.createElement('canvas');
   c.width = size; c.height = size;
@@ -414,18 +444,92 @@ function makeSkyGradientCanvas(colors, horizon, size) {
   ctx.fillRect(0, 0, size, size);
   return c;
 }
-function makeCubeEnv(colors, horizon, ground) {
-  const size = 32;
-  const side = makeSkyGradientCanvas(colors, horizon, size);
-  const top = document.createElement('canvas'); top.width = top.height = size;
-  let ctx = top.getContext('2d'); ctx.fillStyle = colors[0]; ctx.fillRect(0, 0, size, size);
-  const bottom = document.createElement('canvas'); bottom.width = bottom.height = size;
-  ctx = bottom.getContext('2d'); ctx.fillStyle = ground; ctx.fillRect(0, 0, size, size);
-  // order: +X, -X, +Y, -Y, +Z, -Z
-  const cube = new THREE.CubeTexture([side, side, top, bottom, side, side]);
-  cube.colorSpace = THREE.SRGBColorSpace;
-  cube.needsUpdate = true;
-  return cube;
+
+// Procedural HDRI Equirectangular source (512×256). Top = zenith, middle = horizon, bottom = ground.
+// winter/snow: clear alpine snowfield + subtle golden/sky reflection · sunset/desert: peach/gold horizon
+// night: deep indigo + milky way + moon glow · day: blue sky + sun + clouds + meadow ground.
+function makeHdriCanvas(cfg) {
+  const W = 512, H = 256;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  const hd = cfg.hdri;
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0.00, cfg.sky[0]);
+  g.addColorStop(0.24, cfg.sky[1]);
+  g.addColorStop(0.42, cfg.sky[2]);
+  g.addColorStop(0.485, cfg.horizon);
+  g.addColorStop(0.512, hd.groundTop);
+  g.addColorStop(0.72, hd.ground);
+  g.addColorStop(1.00, hd.groundFar);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  // golden horizon band (sky bounce near the horizon)
+  const hb = ctx.createLinearGradient(0, H * 0.39, 0, H * 0.53);
+  hb.addColorStop(0, hexToRgba(hd.band, 0));
+  hb.addColorStop(0.6, hexToRgba(hd.band, 0.55));
+  hb.addColorStop(1, hexToRgba(hd.band, 0));
+  ctx.fillStyle = hb; ctx.fillRect(0, H * 0.39, W, H * 0.14);
+
+  // sun / moon glow position from sunPos
+  const sp = cfg.sunPos;
+  const elev = Math.atan2(sp[1], Math.hypot(sp[0], sp[2]));
+  const vSun = clamp(0.5 - elev / Math.PI, 0.10, 0.46);
+  let uSun = (Math.atan2(sp[0], -sp[2]) / (Math.PI * 2)) + 0.5;
+  uSun = ((uSun % 1) + 1) % 1;
+  const sx = uSun * W, sy = vSun * H;
+  for (let wrap = -1; wrap <= 1; wrap++) {
+    const cx = sx + wrap * W;
+    const rg = ctx.createRadialGradient(cx, sy, 0, cx, sy, H * 0.52);
+    rg.addColorStop(0, hexToRgba(hd.glow, 0.95));
+    rg.addColorStop(0.16, hexToRgba(hd.glow, 0.60));
+    rg.addColorStop(0.46, hexToRgba(hd.glow, 0.16));
+    rg.addColorStop(1, hexToRgba(hd.glow, 0));
+    ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+    ctx.beginPath(); ctx.arc(cx, sy, H * 0.042, 0, Math.PI * 2);
+    ctx.fillStyle = hexToRgba(cfg.sunColor, 0.95); ctx.fill();
+    // bright bounce below the horizon (snow/water sheen)
+    const bg = ctx.createRadialGradient(cx, H * 0.63, 0, cx, H * 0.63, H * 0.30);
+    bg.addColorStop(0, hexToRgba(hd.glow, 0.28));
+    bg.addColorStop(1, hexToRgba(hd.glow, 0));
+    ctx.save(); ctx.translate(cx, H * 0.63); ctx.scale(1, 0.38); ctx.translate(-cx, -H * 0.63);
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(cx, H * 0.63, H * 0.30, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
+
+  // clouds (soft pastel puffs)
+  if (hd.clouds) {
+    for (let i = 0; i < 16; i++) {
+      const cx = (i * 97.3 + 30) % W;
+      const cy = H * (0.17 + (((i * 53) % 100) / 100) * 0.25);
+      const rw = 24 + ((i * 17) % 34);
+      const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, rw);
+      cg.addColorStop(0, hexToRgba(hd.cloud, 0.55));
+      cg.addColorStop(0.55, hexToRgba(hd.cloud, 0.24));
+      cg.addColorStop(1, hexToRgba(hd.cloud, 0));
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(1, 0.34); ctx.translate(-cx, -cy);
+      ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx, cy, rw, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+  }
+
+  // night: milky way band + stars
+  if (hd.stars) {
+    ctx.save();
+    ctx.translate(W * 0.52, H * 0.26); ctx.rotate(-0.38);
+    const mw = ctx.createLinearGradient(0, -H * 0.11, 0, H * 0.11);
+    mw.addColorStop(0, 'rgba(170,160,255,0)');
+    mw.addColorStop(0.5, 'rgba(205,195,255,0.34)');
+    mw.addColorStop(1, 'rgba(170,160,255,0)');
+    ctx.fillStyle = mw;
+    for (let k = -2; k <= 2; k++) ctx.fillRect(k * W * 0.26 - W * 0.13, -H * 0.10, W * 0.26, H * 0.20);
+    ctx.restore();
+    for (let i = 0; i < 190; i++) {
+      const x = (i * 7919) % W;
+      const y = (i * 104729) % Math.floor(H * 0.47);
+      const s = 0.45 + (((i * 31) % 10) / 10) * 1.15;
+      ctx.fillStyle = 'rgba(235,240,255,' + (0.4 + (((i * 13) % 5) / 10)).toFixed(2) + ')';
+      ctx.beginPath(); ctx.arc(x, y, s, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  return c;
 }
 
 // ============================================================================
@@ -453,14 +557,25 @@ let skyMesh = null, sunMesh = null, sunHalo = null, starsPoints = null;
 let clouds = [];
 let mountains = null, mountainMat = null;
 let roadMesh = null, terrainMesh = null, curbL = null, curbR = null, railL = null, railR = null;
-let curbMat = null, railMat = null, dashMat = null, postMat = null, lampHeadMat = null;
+let curbMat = null, railMat = null, dashMat = null, postMat = null, lampHeadMat = null, lampGlowMat = null;
 let dashInst = null, postInst = null;
-let propInst = null; // { treeTrunk, treeLower, treeUpper, snowLower, snowUpper, rock, lampPole, lampHead, cactusBody, cactusArm }
+let propInst = null; // { treeTrunk, treeLower, treeMid, treeTop, snowLower, snowMid, snowTop, rock, lampPole, lampHead, lampGlow, cactusBody, cactusArm, cactusArmH, cactusFlower }
+let propAOInst = null;
 let propSlots = null;
-let envAssets = null;   // env -> materials/textures/fog/cube
+let envAssets = null;   // env -> materials/textures/fog/hdri
 let envDebug = null;    // env -> texture stats + flags
 let detailNormalTex = null;
 let detailMats = [];    // { mat, factor } for env normal-scale tuning
+
+// ④ AO · ⑧ SSS · ⑤ HDRI state
+let aoTex = null;
+let aoPlaneGeo = null;
+let aoMatBase = null;
+let sssMats = [];          // { mat, u } — terrain (snow/sand), snow caps, runner rim
+let sssLightDirWorld = new THREE.Vector3(-0.3, 0.8, -0.55).normalize();
+let pmremRTs = [];         // keep PMREM render targets alive for the session
+let hdriDebug = null;
+let shadowCasterCount = 0;
 
 let pools = null;       // entity mesh pools
 let player = null;      // runner rig
@@ -545,6 +660,14 @@ function forceFallback(reason) {
   return true;
 }
 
+function shadowTypeName(t) {
+  if (t === THREE.BasicShadowMap) return 'BasicShadowMap';
+  if (t === THREE.PCFShadowMap) return 'PCFShadowMap';
+  if (t === THREE.PCFSoftShadowMap) return 'PCFSoftShadowMap';
+  if (t === THREE.VSMShadowMap) return 'VSMShadowMap';
+  return String(t);
+}
+
 function getInfo() {
   const mat = envAssets && envAssets[currentEnv] ? envAssets[currentEnv] : null;
   let canvasDisplay = '';
@@ -577,7 +700,12 @@ function getInfo() {
       powerPreference: 'high-performance',
       pixelRatioCap: 2,
       toneMapping: 'ACESFilmic',
-      outputColorSpace: 'srgb'
+      outputColorSpace: 'srgb',
+      shadowMap: {
+        enabled: !!renderer.shadowMap.enabled,
+        requestedType: 'PCFSoftShadowMap',
+        type: shadowTypeName(renderer.shadowMap.type)
+      }
     } : null,
     textures: mat ? {
       env: currentEnv,
@@ -602,9 +730,55 @@ function getInfo() {
       detailNormal: !!(detailNormalTex && detailNormalTex.image)
     } : null,
     allEnvTextures: envDebug,
+    hdri: hdriDebug,
+    hdriApplied: {
+      env: currentEnv,
+      sceneEnvironment: !!(scene && scene.environment && mat && scene.environment === mat.hdri),
+      sceneEnvironmentIntensity: scene && typeof scene.environmentIntensity === 'number' ? scene.environmentIntensity : null,
+      isPMREM: !!(mat && mat.hdri && mat.hdriRT && mat.hdriRT.isWebGLRenderTarget === true),
+      mapping: mat && mat.hdri ? mat.hdri.mapping : null,
+      cubeUVReflectionMapping: !!(mat && mat.hdri && mat.hdri.mapping === THREE.CubeUVReflectionMapping)
+    },
+    ao: {
+      texture: !!(aoTex && aoTex.image),
+      textureSize: aoTex && aoTex.image ? aoTex.image.width : 0,
+      entityDiscs: pools ? pools.aoCount : 0,
+      propDiscs: !!propAOInst,
+      propDiscCapacity: propAOInst ? propAOInst.instanceMatrix.count : 0,
+      playerDisc: !!(player && player.shadow),
+      roadEdgeAndRut: true
+    },
+    sss: {
+      materials: sssMats.length,
+      env: currentEnv,
+      color: ENV_CFG[currentEnv] ? ENV_CFG[currentEnv].sss.color : '',
+      strength: ENV_CFG[currentEnv] ? ENV_CFG[currentEnv].sss.strength : 0,
+      snowCaps: propInst ? !!propInst.snowLower : false,
+      patched: sssMats.length > 0 && sssMats.every(function (s) { return typeof s.mat.onBeforeCompile === 'function' && !!s.mat.userData.sss; })
+    },
+    shadow: lights ? {
+      enabled: !!(renderer && renderer.shadowMap.enabled),
+      requestedType: 'PCFSoftShadowMap',
+      type: renderer ? shadowTypeName(renderer.shadowMap.type) : '',
+      mapSize: [lights.dir.shadow.mapSize.x, lights.dir.shadow.mapSize.y],
+      radius: lights.dir.shadow.radius,
+      castShadow: !!lights.dir.castShadow,
+      bias: lights.dir.shadow.bias,
+      normalBias: lights.dir.shadow.normalBias,
+      casters: shadowCasterCount,
+      receivers: [!!(roadMesh && roadMesh.receiveShadow), !!(terrainMesh && terrainMesh.receiveShadow)],
+      hasShadowMap: !!lights.dir.shadow.map
+    } : null,
     materials: {
       coinMetalness: pools ? pools.coinMat.metalness : 0,
       coinRoughness: pools ? pools.coinMat.roughness : 0,
+      coinParts: pools ? pools.coinParts : null,
+      starPuffyBevel: pools ? pools.starBevel : null,
+      powerupGlass: pools ? pools.powerupGlass : null,
+      runnerClothRoughness: player ? {
+        jacket: player.jacketMat.roughness, cap: player.capMat.roughness,
+        accent: player.accentMat.roughness, pants: player.pantsMat.roughness, cream: player.creamMat.roughness
+      } : null,
       normalScale: mat && mat.roadMat.normalScale ? mat.roadMat.normalScale.x : 0
     },
     lights: lights ? {
@@ -613,7 +787,8 @@ function getInfo() {
     scroll: Math.round(roadScroll * 100) / 100,
     counts: {
       sceneChildren: scene ? scene.children.length : 0,
-      poolMeshes: pools ? pools.allMeshes.length : 0
+      poolMeshes: pools ? pools.allMeshes.length : 0,
+      poolEntityMeshes: pools ? pools.meshCount : 0
     }
   };
 }
@@ -675,7 +850,9 @@ function initGL() {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
-    renderer.shadowMap.enabled = false;
+    // ⑥ Soft shadow — PCFSoftShadowMap requested; three r185 maps it to PCFShadowMap with shadow.radius (soft PCF)
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     glCanvas.addEventListener('webglcontextlost', function (e) {
       try { e.preventDefault(); } catch (err) { /* ignore */ }
@@ -696,14 +873,16 @@ function initGL() {
     camera.position.set(0, 4.8, 10.5);
     camera.lookAt(0, 1.05, -8);
 
+    shadowCasterCount = 0;
     let tMark = performance.now();
-    buildEnvAssets();          // ①②③ textures for all 4 envs + sky cubes (boot only)
+    buildAOTexture();          // ④ radial alpha AO canvas texture + shared plane geo/material (boot only)
+    buildEnvAssets();          // ①②③ textures + ⑤ PMREM HDRI per env (boot only)
     const tEnv = performance.now();
-    buildSceneBasics();        // lights, sky, sun, stars, clouds, terrain, road, curbs, rails, instanced props/dashes
+    buildSceneBasics();        // lights+soft shadow, sky, sun, stars, clouds, terrain, road, rounded instanced props
     const tScene = performance.now();
-    buildPools();              // entity pools mapped from `entities` (coins, stars, powerups, 9 obstacle kinds)
+    buildPools();              // vinyl-toy entity pools mapped from `entities` (coins, stars, powerups, 9 obstacle kinds)
     const tPools = performance.now();
-    buildPlayer();             // runner rig with face texture
+    buildPlayer();             // chubby vinyl-toy runner rig with the user's face dome
     buildZombies();
     const tRest = performance.now();
     initBreakdown = { textures: Math.round(tEnv - tMark), scene: Math.round(tScene - tEnv), pools: Math.round(tPools - tScene), runner: Math.round(tRest - tPools) }; tMark = tRest;
@@ -731,7 +910,67 @@ function resizeIfNeeded(w, h) {
   camera.updateProjectionMatrix();
 }
 
-// ---------- build env assets (textures + materials) ----------
+// ---------- ④ AO texture (radial alpha gradient · multi-layer penumbra) ----------
+function buildAOTexture() {
+  const N = 128;
+  const c = document.createElement('canvas'); c.width = c.height = N;
+  const ctx = c.getContext('2d');
+  const g1 = ctx.createRadialGradient(N / 2, N / 2, N * 0.02, N / 2, N / 2, N * 0.5);
+  g1.addColorStop(0.00, 'rgba(255,255,255,0.98)');
+  g1.addColorStop(0.24, 'rgba(255,255,255,0.80)');
+  g1.addColorStop(0.46, 'rgba(255,255,255,0.46)');
+  g1.addColorStop(0.70, 'rgba(255,255,255,0.16)');
+  g1.addColorStop(0.88, 'rgba(255,255,255,0.04)');
+  g1.addColorStop(1.00, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g1; ctx.fillRect(0, 0, N, N);
+  const g2 = ctx.createRadialGradient(N / 2, N / 2, N * 0.12, N / 2, N / 2, N * 0.5);
+  g2.addColorStop(0.0, 'rgba(255,255,255,0.26)');
+  g2.addColorStop(0.55, 'rgba(255,255,255,0.10)');
+  g2.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g2; ctx.fillRect(0, 0, N, N);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.colorSpace = THREE.NoColorSpace;
+  t.needsUpdate = true;
+  aoTex = t;
+  aoPlaneGeo = new THREE.PlaneGeometry(1, 1);
+  aoPlaneGeo.rotateX(-Math.PI / 2);
+  aoMatBase = new THREE.MeshBasicMaterial({
+    map: aoTex, color: 0x0a1a30, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false
+  });
+}
+function makeAOMesh(scaleXZ, opacity) {
+  const m = new THREE.Mesh(aoPlaneGeo, aoMatBase.clone());
+  m.renderOrder = 2;
+  m.scale.set(scaleXZ, 1, scaleXZ);
+  m.material.opacity = opacity;
+  m.visible = false;
+  return m;
+}
+
+// ---------- ⑧ SSS helper: wrap-diffuse + rim subsurface tint via onBeforeCompile ----------
+function applySubsurface(mat, color, strength) {
+  const u = {
+    uSssColor: { value: new THREE.Color(color || '#cfe9ff') },
+    uSssStrength: { value: strength !== undefined ? strength : 0.25 },
+    uSssDirView: { value: new THREE.Vector3(0, 0.7, -0.7).normalize() }
+  };
+  mat.userData.sss = u;
+  mat.onBeforeCompile = function (shader) {
+    shader.uniforms.uSssColor = u.uSssColor;
+    shader.uniforms.uSssStrength = u.uSssStrength;
+    shader.uniforms.uSssDirView = u.uSssDirView;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uSssColor;\nuniform float uSssStrength;\nuniform vec3 uSssDirView;')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{\n  vec3 nSss = normalize(vNormal);\n  vec3 vSss = normalize(vViewPosition);\n  vec3 lSss = normalize(uSssDirView);\n  float backS = pow(clamp(dot(nSss, -lSss) * 0.5 + 0.5, 0.0, 1.0), 1.6);\n  float rimS = pow(1.0 - clamp(dot(nSss, vSss), 0.0, 1.0), 2.0);\n  totalEmissiveRadiance += uSssColor * uSssStrength * (0.45 + 0.55 * backS) * (0.45 + 1.35 * rimS);\n}');
+  };
+  mat.customProgramCacheKey = function () { return 'jr-sss-v1'; };
+  mat.needsUpdate = true;
+  sssMats.push({ mat: mat, u: u });
+  return u;
+}
+
+// ---------- build env assets (textures + materials + HDRI) ----------
 function makeTex(canvas, srgb) {
   const t = new THREE.CanvasTexture(canvas);
   t.wrapS = THREE.RepeatWrapping;
@@ -748,7 +987,11 @@ function makeTex(canvas, srgb) {
 function buildEnvAssets() {
   envAssets = {};
   envDebug = {};
+  hdriDebug = { generator: 'PMREMGenerator', mapping: 'EquirectangularReflectionMapping', sourceSize: [512, 256], envs: {} };
+  pmremRTs = [];
   detailNormalTex = makeTex(generateDetailNormal(128), false);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
   for (const env of Object.keys(ENV_CFG)) {
     const cfg = ENV_CFG[env];
     const road = generateRoadTextures(env);
@@ -778,13 +1021,25 @@ function buildEnvAssets() {
       envMapIntensity: cfg.envMapIntensity * 0.85
     });
     terrainMat.normalScale.set(cfg.normalScale * 0.85, cfg.normalScale * 0.85);
+    // ⑧ snow / terrain subsurface tint — wrap + rim light that makes snow & sunlit sand glow softly
+    applySubsurface(terrainMat, cfg.sss.color, cfg.sss.strength);
 
     const skyTex = makeTex(makeSkyGradientCanvas(cfg.sky, cfg.horizon, 64), true);
     skyTex.wrapS = THREE.ClampToEdgeWrapping; skyTex.wrapT = THREE.ClampToEdgeWrapping;
-    const cube = makeCubeEnv(cfg.sky, cfg.horizon, cfg.hemiGround);
+
+    // ⑤ procedural HDRI → PMREM cube environment map
+    const hdriCanvas = makeHdriCanvas(cfg);
+    const eqTex = new THREE.CanvasTexture(hdriCanvas);
+    eqTex.mapping = THREE.EquirectangularReflectionMapping;
+    eqTex.colorSpace = THREE.SRGBColorSpace;
+    eqTex.needsUpdate = true;
+    const hdriRT = pmrem.fromEquirectangular(eqTex);
+    eqTex.dispose();
+    pmremRTs.push(hdriRT);
+    const hdri = hdriRT.texture;
 
     envAssets[env] = {
-      cfg, roadMat, terrainMat, skyTex, cube,
+      cfg, roadMat, terrainMat, skyTex, hdri, hdriRT,
       roadTex: [roadMap, roadNormal, roadRough],
       terrainTex: [terrMap, terrNormal, terrRough],
       roadStats: road.stats, terrainStats: terr.stats,
@@ -793,9 +1048,16 @@ function buildEnvAssets() {
     envDebug[env] = {
       label: cfg.label,
       road: { mapSize: road.canvasPx, normalMapSize: road.canvasPx, roughnessMapSize: road.canvasPx, roughness: road.stats, normalScale: cfg.normalScale },
-      terrain: { mapSize: terr.stats.size, normalMapSize: terr.stats.size, roughnessMapSize: terr.stats.size, roughness: terr.stats, normalScale: Math.round(cfg.normalScale * 0.85 * 100) / 100 }
+      terrain: { mapSize: terr.stats.size, normalMapSize: terr.stats.size, roughnessMapSize: terr.stats.size, roughness: terr.stats, normalScale: Math.round(cfg.normalScale * 0.85 * 100) / 100 },
+      hdri: { sourceSize: [512, 256], pmrem: true, envIntensity: cfg.envIntensity, sss: cfg.sss }
+    };
+    hdriDebug.envs[env] = {
+      label: cfg.label, sourceSize: [512, 256], pmrem: true, cubeMap: !!hdri,
+      envIntensity: cfg.envIntensity, sssColor: cfg.sss.color, sssStrength: cfg.sss.strength,
+      sky: cfg.sky, horizon: cfg.horizon, glow: cfg.hdri.glow, stars: cfg.hdri.stars, clouds: cfg.hdri.clouds
     };
   }
+  pmrem.dispose();
 }
 
 function detailStd(color, opts) {
@@ -818,7 +1080,107 @@ function detailStd(color, opts) {
   return mat;
 }
 
-// ---------- scene basics: lights, sky, sun/stars/clouds, ground, road, curbs, rails, instanced props ----------
+// ---------- rounding helpers (boot-time geometry builders) ----------
+function roundedRectShape(w, h, r) {
+  const s = new THREE.Shape();
+  const x = -w / 2, y = -h / 2;
+  const rr = Math.min(r, Math.min(w, h) / 2 - 0.0005);
+  s.moveTo(x + rr, y);
+  s.lineTo(x + w - rr, y);
+  s.quadraticCurveTo(x + w, y, x + w, y + rr);
+  s.lineTo(x + w, y + h - rr);
+  s.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  s.lineTo(x + rr, y + h);
+  s.quadraticCurveTo(x, y + h, x, y + h - rr);
+  s.lineTo(x, y + rr);
+  s.quadraticCurveTo(x, y, x + rr, y);
+  return s;
+}
+function roundedBoxGeo(w, h, d, r, bevel) {
+  const b = bevel !== undefined ? bevel : Math.min(w, h, d) * 0.14;
+  const rr = Math.max(0.005, Math.min(r !== undefined ? r : b * 2, Math.min(w, h) / 2 - 0.002));
+  const depth = Math.max(0.01, d - b * 2);
+  const geo = new THREE.ExtrudeGeometry(roundedRectShape(w, h, rr), {
+    depth: depth, bevelEnabled: true, bevelSize: Math.min(b, Math.min(w, h) / 2 - 0.002), bevelThickness: b, bevelSegments: 3, curveSegments: 6
+  });
+  geo.translate(0, 0, -depth / 2);
+  return geo;
+}
+function roundedStarShape(outerR, innerR) {
+  const pts = [];
+  for (let i = 0; i < 10; i++) {
+    const rr = i % 2 === 0 ? outerR : innerR;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    pts.push(new THREE.Vector2(Math.cos(a) * rr, Math.sin(a) * rr));
+  }
+  const s = new THREE.Shape();
+  const n = pts.length;
+  const mid = function (a, b) { return new THREE.Vector2((a.x + b.x) / 2, (a.y + b.y) / 2); };
+  const start = mid(pts[n - 1], pts[0]);
+  s.moveTo(start.x, start.y);
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    const next = mid(pts[i], pts[(i + 1) % n]);
+    s.quadraticCurveTo(p.x, p.y, next.x, next.y);
+  }
+  return s;
+}
+function heartShape(s) {
+  const sh = new THREE.Shape();
+  sh.moveTo(0, -0.42 * s);
+  sh.bezierCurveTo(-0.10 * s, -0.30 * s, -0.50 * s, -0.05 * s, -0.50 * s, 0.18 * s);
+  sh.bezierCurveTo(-0.50 * s, 0.42 * s, -0.18 * s, 0.50 * s, 0, 0.26 * s);
+  sh.bezierCurveTo(0.18 * s, 0.50 * s, 0.50 * s, 0.42 * s, 0.50 * s, 0.18 * s);
+  sh.bezierCurveTo(0.50 * s, -0.05 * s, 0.10 * s, -0.30 * s, 0, -0.42 * s);
+  return sh;
+}
+function shieldShape(s) {
+  const sh = new THREE.Shape();
+  sh.moveTo(0, 0.52 * s);
+  sh.bezierCurveTo(0.18 * s, 0.46 * s, 0.38 * s, 0.44 * s, 0.46 * s, 0.40 * s);
+  sh.bezierCurveTo(0.48 * s, 0.06 * s, 0.34 * s, -0.30 * s, 0, -0.52 * s);
+  sh.bezierCurveTo(-0.34 * s, -0.30 * s, -0.48 * s, 0.06 * s, -0.46 * s, 0.40 * s);
+  sh.bezierCurveTo(-0.38 * s, 0.44 * s, -0.18 * s, 0.46 * s, 0, 0.52 * s);
+  return sh;
+}
+function boltShape(s) {
+  const pts = [[0.08, 0.55], [-0.36, 0.02], [-0.06, 0.02], [-0.22, -0.55], [0.36, 0.10], [0.04, 0.10], [0.24, 0.55]];
+  const sh = new THREE.Shape();
+  for (let i = 0; i < pts.length; i++) {
+    const x = pts[i][0] * s, y = pts[i][1] * s;
+    if (i === 0) sh.moveTo(x, y); else sh.lineTo(x, y);
+  }
+  sh.closePath();
+  return sh;
+}
+function makePebbleGeometry(radius, wSeg, hSeg, seed) {
+  const geo = new THREE.SphereGeometry(radius, wSeg, hSeg);
+  const pos = geo.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const len = v.length() || 1;
+    const nx = v.x / len, ny = v.y / len, nz = v.z / len;
+    const n = fbm(nx * 0.5 + 0.5, nz * 0.5 + 0.5, 4, 2, seed) - 0.5;
+    const bump = Math.sin(nx * 3.1 + seed) * Math.cos(nz * 2.7 + ny * 2.1 + seed) * 0.05;
+    const k = 1 + n * 0.24 + bump;
+    v.multiplyScalar(k);
+    v.y *= 0.78;
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+function setShadowCasters(group) {
+  group.traverse(function (o) {
+    if (!o.isMesh) return;
+    const m = o.material;
+    o.castShadow = !(m && m.transparent);
+    if (o.castShadow) shadowCasterCount++;
+  });
+}
+
+// ---------- scene basics: lights (soft shadow), sky, sun/stars/clouds, ground, road, curbs, rails, rounded instanced props ----------
 function buildSceneBasics() {
   lights = {
     hemi: new THREE.HemisphereLight(0xffffff, 0x888888, 1.4),
@@ -826,7 +1188,21 @@ function buildSceneBasics() {
     ambient: new THREE.AmbientLight(0xffffff, 0.3)
   };
   lights.dir.position.set(-7, 15, 7);
-  scene.add(lights.hemi, lights.dir, lights.ambient);
+  // ⑥ soft shadow light — 1024² map (mobile-safe) · radius 4
+  lights.dir.castShadow = true;
+  lights.dir.shadow.mapSize.set(1024, 1024);
+  lights.dir.shadow.radius = 4;
+  lights.dir.shadow.bias = -0.0006;
+  lights.dir.shadow.normalBias = 0.035;
+  lights.dir.shadow.camera.left = -15;
+  lights.dir.shadow.camera.right = 15;
+  lights.dir.shadow.camera.top = 24;
+  lights.dir.shadow.camera.bottom = -24;
+  lights.dir.shadow.camera.near = 0.5;
+  lights.dir.shadow.camera.far = 75;
+  lights.dir.shadow.camera.updateProjectionMatrix();
+  lights.dir.target.position.set(0, 0, -6);
+  scene.add(lights.hemi, lights.dir, lights.ambient, lights.dir.target);
 
   // sky dome (gradient canvas texture, rendered first, not depth-tested)
   skyMesh = new THREE.Mesh(
@@ -871,13 +1247,13 @@ function buildSceneBasics() {
     scene.add(starsPoints);
   }
 
-  // clouds (day/winter)
+  // clouds (day/winter/sunset)
   {
     const cloudMatDay = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, fog: false, toneMapped: false });
-    const cloudGeo = new THREE.SphereGeometry(1, 10, 8);
+    const cloudGeo = new THREE.SphereGeometry(1, 12, 9);
     for (let i = 0; i < 4; i++) {
       const g = new THREE.Group();
-      const puffs = [[0, 0, 0, 6.2, 1.5, 2.6], [-4.6, -0.3, 0.2, 4.2, 1.2, 2.1], [4.2, 0.2, -0.2, 3.8, 1.1, 1.9]];
+      const puffs = [[0, 0, 0, 6.2, 1.5, 2.6], [-4.6, -0.3, 0.2, 4.2, 1.2, 2.1], [4.2, 0.2, -0.2, 3.8, 1.1, 1.9], [0.5, 0.7, 0, 3.4, 1.1, 1.8]];
       for (let k = 0; k < puffs.length; k++) {
         const m = new THREE.Mesh(cloudGeo, cloudMatDay);
         m.position.set(puffs[k][0], puffs[k][1], puffs[k][2]);
@@ -892,11 +1268,11 @@ function buildSceneBasics() {
     }
   }
 
-  // distant low-poly mountain range on the horizon (color per env, fog-blended)
+  // distant rounded mountain range on the horizon (color per env, fog-blended)
   {
     mountains = new THREE.Group();
-    mountainMat = new THREE.MeshStandardMaterial({ color: 0x9cc4e6, roughness: 0.92, metalness: 0.0, flatShading: true });
-    const mGeo = new THREE.ConeGeometry(1, 1, 4, 1);
+    mountainMat = new THREE.MeshStandardMaterial({ color: 0x9cc4e6, roughness: 0.92, metalness: 0.0, flatShading: false });
+    const mGeo = new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
     const defs = [
       [-58, 24, -150, 1.0], [-34, 17, -142, 0.85], [-14, 11, -138, 0.7],
       [10, 13, -140, 0.78], [32, 19, -144, 0.9], [56, 26, -152, 1.05]
@@ -904,26 +1280,28 @@ function buildSceneBasics() {
     for (let i = 0; i < defs.length; i++) {
       const d = defs[i];
       const m = new THREE.Mesh(mGeo, mountainMat);
-      m.position.set(d[0], d[1] * 0.5 - 0.5, d[2]);
-      m.scale.set(d[3] * 22, d[1], d[3] * 16);
+      m.position.set(d[0], -0.5, d[2]);
+      m.scale.set(d[3] * 26, d[1] * 1.35, d[3] * 16);
       m.rotation.y = i * 0.6;
       mountains.add(m);
     }
     scene.add(mountains);
   }
 
-  // terrain + road planes
+  // terrain + road planes (receive soft shadows)
   {
     const tGeo = new THREE.PlaneGeometry(160, GL_TERRAIN_LEN);
     tGeo.rotateX(-Math.PI / 2);
     terrainMesh = new THREE.Mesh(tGeo, envAssets.day.terrainMat);
     terrainMesh.position.set(0, -0.035, GL_ROAD_Z_CENTER - 10);
+    terrainMesh.receiveShadow = true;
     scene.add(terrainMesh);
 
     const rGeo = new THREE.PlaneGeometry(GL_ROAD_W, GL_ROAD_LEN);
     rGeo.rotateX(-Math.PI / 2);
     roadMesh = new THREE.Mesh(rGeo, envAssets.day.roadMat);
     roadMesh.position.set(0, 0.012, GL_ROAD_Z_CENTER);
+    roadMesh.receiveShadow = true;
     scene.add(roadMesh);
   }
 
@@ -932,9 +1310,9 @@ function buildSceneBasics() {
     curbMat = new THREE.MeshStandardMaterial({ color: 0x8d94a8, roughness: 0.86, metalness: 0.02, normalMap: detailNormalTex });
     curbMat.normalScale.set(0.5, 0.5);
     detailMats.push({ mat: curbMat, factor: 0.5 });
-    const cGeo = new THREE.BoxGeometry(0.26, 0.24, GL_ROAD_LEN);
-    curbL = new THREE.Mesh(cGeo, curbMat); curbL.position.set(-(GL_ROAD_HALF + 0.13), 0.105, GL_ROAD_Z_CENTER); scene.add(curbL);
-    curbR = new THREE.Mesh(cGeo, curbMat); curbR.position.set((GL_ROAD_HALF + 0.13), 0.105, GL_ROAD_Z_CENTER); scene.add(curbR);
+    const cGeo = roundedBoxGeo(0.30, 0.26, GL_ROAD_LEN, 0.12, 0.07);
+    curbL = new THREE.Mesh(cGeo, curbMat); curbL.position.set(-(GL_ROAD_HALF + 0.13), 0.10, GL_ROAD_Z_CENTER); curbL.receiveShadow = true; scene.add(curbL);
+    curbR = new THREE.Mesh(cGeo, curbMat); curbR.position.set((GL_ROAD_HALF + 0.13), 0.10, GL_ROAD_Z_CENTER); curbR.receiveShadow = true; scene.add(curbR);
 
     railMat = new THREE.MeshBasicMaterial({ color: 0x7fe3ff, toneMapped: false });
     const railGeo = new THREE.BoxGeometry(0.055, 0.055, GL_ROAD_LEN);
@@ -942,42 +1320,64 @@ function buildSceneBasics() {
     railR = new THREE.Mesh(railGeo, railMat); railR.position.set((GL_ROAD_HALF + 0.05), 0.62, GL_ROAD_Z_CENTER); scene.add(railR);
 
     postMat = new THREE.MeshBasicMaterial({ color: 0x7fe3ff, toneMapped: false });
-    postInst = makeInstanced(new THREE.BoxGeometry(0.085, 0.72, 0.085), postMat, 28);
+    postInst = makeInstanced(new THREE.CapsuleGeometry(0.055, 0.64, 4, 8), postMat, 28);
 
     dashMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88, toneMapped: false });
     dashInst = makeInstanced(new THREE.BoxGeometry(0.14, 0.022, 2.9), dashMat, 24);
   }
 
-  // instanced prop pools (trees / snow caps / rocks / street lamps / cacti) — all created at boot
+  // instanced prop pools (rounded snow-dome pines / smooth pebbles / round lamps / capsule cacti) — all created at boot
   {
-    const trunkMat = detailStd(0x6b4423, { r: 0.9, normalFactor: 0.8 });
-    const pineMat = detailStd(0x2c7a44, { r: 0.86, normalFactor: 0.8 });
-    const pineMat2 = detailStd(0x389257, { r: 0.84, normalFactor: 0.8 });
-    const snowMat = detailStd(0xf4fbff, { r: 0.78, normalFactor: 0.55 });
-    const rockMat = detailStd(0x7d8593, { r: 0.94, normalFactor: 1.0 });
-    const cactusMat = detailStd(0x3f8f55, { r: 0.82, normalFactor: 0.7 });
-    const poleMat = detailStd(0x3b4152, { r: 0.55, m: 0.5, normalFactor: 0.4 });
+    const trunkMat = detailStd(0x7a5230, { r: 0.86, normalFactor: 0.7 });
+    const pineMat = detailStd(0x2f8a4c, { r: 0.80, normalFactor: 0.6, envMapIntensity: 0.55 });
+    const pineMat2 = detailStd(0x40a45e, { r: 0.78, normalFactor: 0.6, envMapIntensity: 0.55 });
+    const snowMat = detailStd(0xf6fbff, { r: 0.72, normalFactor: 0.4, envMapIntensity: 0.7 });
+    applySubsurface(snowMat, '#cfe9ff', 0.34); // ⑧ snow-cap SSS (sky tint)
+    const rockMat = detailStd(0x8a93a3, { r: 0.88, normalFactor: 0.75 });
+    const cactusMat = detailStd(0x3f9458, { r: 0.78, normalFactor: 0.55 });
+    const cactusFlowerMat = detailStd(0xff8fb0, { r: 0.62, normalFactor: 0.35, emissive: 0x5a1f33, emissiveIntensity: 0.25 });
+    const poleMat = detailStd(0x3b4152, { r: 0.5, m: 0.45, normalFactor: 0.35 });
     lampHeadMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0, toneMapped: false });
+    lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.18, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
 
     propInst = {
-      treeTrunk: makeInstanced(new THREE.CylinderGeometry(0.16, 0.28, 1.2, 7), trunkMat, 20),
-      treeLower: makeInstanced(new THREE.ConeGeometry(1.12, 1.9, 8), pineMat, 20),
-      treeUpper: makeInstanced(new THREE.ConeGeometry(0.8, 1.5, 8), pineMat2, 20),
-      snowLower: makeInstanced(new THREE.ConeGeometry(0.9, 1.0, 8), snowMat, 20),
-      snowUpper: makeInstanced(new THREE.ConeGeometry(0.62, 0.85, 8), snowMat, 20),
-      rock: makeInstanced(new THREE.DodecahedronGeometry(0.85, 0), rockMat, 22),
-      lampPole: makeInstanced(new THREE.CylinderGeometry(0.06, 0.09, 3.4, 6), poleMat, 18),
-      lampHead: makeInstanced(new THREE.SphereGeometry(0.24, 10, 8), lampHeadMat, 18),
-      cactusBody: makeInstanced(new THREE.CylinderGeometry(0.30, 0.36, 2.4, 8), cactusMat, 16),
-      cactusArm: makeInstanced(new THREE.BoxGeometry(0.2, 0.85, 0.2), cactusMat, 16)
+      treeTrunk: makeInstanced(new THREE.CapsuleGeometry(0.18, 0.95, 6, 10), trunkMat, 20),
+      treeLower: makeInstanced(new THREE.SphereGeometry(1.24, 18, 12), pineMat, 20),
+      treeMid: makeInstanced(new THREE.SphereGeometry(0.98, 16, 12), pineMat2, 20),
+      treeTop: makeInstanced(new THREE.SphereGeometry(0.70, 16, 12), pineMat, 20),
+      snowLower: makeInstanced(new THREE.SphereGeometry(1.16, 16, 10), snowMat, 20),
+      snowMid: makeInstanced(new THREE.SphereGeometry(0.94, 14, 10), snowMat, 20),
+      snowTop: makeInstanced(new THREE.SphereGeometry(0.68, 14, 10), snowMat, 20),
+      rock: makeInstanced(makePebbleGeometry(0.85, 18, 14, 7), rockMat, 22),
+      lampPole: makeInstanced(new THREE.CapsuleGeometry(0.075, 3.0, 5, 8), poleMat, 18),
+      lampHead: makeInstanced(new THREE.SphereGeometry(0.26, 14, 10), lampHeadMat, 18),
+      lampGlow: makeInstanced(new THREE.SphereGeometry(0.36, 12, 10), lampGlowMat, 18),
+      cactusBody: makeInstanced(new THREE.CapsuleGeometry(0.30, 1.8, 6, 12), cactusMat, 16),
+      cactusArm: makeInstanced(new THREE.CapsuleGeometry(0.15, 0.50, 5, 8), cactusMat, 16),
+      cactusArmH: makeInstanced(new THREE.CapsuleGeometry(0.13, 0.34, 5, 8), cactusMat, 16),
+      cactusFlower: makeInstanced(new THREE.SphereGeometry(0.14, 10, 8), cactusFlowerMat, 16)
     };
+    const propKeys = Object.keys(propInst);
+    for (let i = 0; i < propKeys.length; i++) {
+      const im = propInst[propKeys[i]];
+      im.castShadow = propKeys[i] !== 'lampGlow';
+      im.receiveShadow = false;
+    }
+    // ④ AO discs under props (instanced planes, matrices refreshed each frame)
+    propAOInst = new THREE.InstancedMesh(aoPlaneGeo, aoMatBase.clone(), 80);
+    propAOInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    propAOInst.frustumCulled = false;
+    propAOInst.count = 0;
+    propAOInst.visible = false;
+    propAOInst.renderOrder = 2;
+    scene.add(propAOInst);
 
     // deterministic slot layouts (x offset from road edge, z phase, scale, rotation)
     const rnd = (i, k) => ((i * 73 + k * 29) % 100) / 100;
     propSlots = { trees: [], lamps: [], rocks: [], cacti: [] };
     for (let i = 0; i < 18; i++) {
       const side = (i % 2 === 0) ? -1 : 1;
-      propSlots.trees.push({ side, x: side * (3.5 + rnd(i, 1) * 3.2), z0: -4 - i * 6.4, scale: 0.85 + rnd(i, 2) * 0.6, rot: i * 1.37 });
+      propSlots.trees.push({ side, x: side * (3.6 + rnd(i, 1) * 3.2), z0: -4 - i * 6.4, scale: 0.82 + rnd(i, 2) * 0.5, rot: i * 1.37 });
     }
     for (let i = 0; i < 16; i++) {
       const side = (i % 2 === 0) ? 1 : -1;
@@ -985,11 +1385,11 @@ function buildSceneBasics() {
     }
     for (let i = 0; i < 20; i++) {
       const side = (i % 2 === 0) ? -1 : 1;
-      propSlots.rocks.push({ side, x: side * (3.1 + rnd(i, 4) * 4.6), z0: -2 - i * 5.6, scale: 0.45 + rnd(i, 5) * 0.85, rot: rnd(i, 6) * 6.28 });
+      propSlots.rocks.push({ side, x: side * (3.1 + rnd(i, 4) * 4.6), z0: -2 - i * 5.6, scale: 0.42 + rnd(i, 5) * 0.72, rot: rnd(i, 6) * 6.28 });
     }
     for (let i = 0; i < 14; i++) {
       const side = (i % 2 === 0) ? 1 : -1;
-      propSlots.cacti.push({ side, x: side * (3.7 + rnd(i, 7) * 2.6), z0: -5 - i * 8.4, scale: 0.8 + rnd(i, 8) * 0.5, rot: rnd(i, 9) * 6.28 });
+      propSlots.cacti.push({ side, x: side * (3.8 + rnd(i, 7) * 2.6), z0: -5 - i * 8.4, scale: 0.78 + rnd(i, 8) * 0.45, rot: rnd(i, 9) * 6.28 });
     }
   }
 }
@@ -1006,119 +1406,240 @@ function makeInstanced(geo, mat, cap) {
 
 // ---------- entity pools (created once at boot; mapped read-only from the global `entities` array each frame) ----------
 function buildPools() {
-  const coinGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.14, 20, 1);
-  coinGeo.rotateX(Math.PI / 2);
-  const ringGeo = new THREE.TorusGeometry(0.31, 0.055, 8, 20);
+  // ---- coins: bevel-extruded gold disc + torus rim + convex dome disc + embossed cushion star + glint ----
+  const coinShape = new THREE.Shape();
+  coinShape.absarc(0, 0, 0.40, 0, Math.PI * 2, false);
+  const coinBodyGeo = new THREE.ExtrudeGeometry(coinShape, {
+    depth: 0.09, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 3, curveSegments: 26
+  });
+  coinBodyGeo.translate(0, 0, -0.045);
+  const coinRimGeo = new THREE.TorusGeometry(0.415, 0.05, 12, 28);
+  const coinDomeGeo = new THREE.SphereGeometry(0.30, 22, 12);
+  coinDomeGeo.scale(1, 1, 0.24);
+  const coinStarGeo = new THREE.ExtrudeGeometry(roundedStarShape(0.175, 0.085), {
+    depth: 0.025, bevelEnabled: true, bevelSize: 0.022, bevelThickness: 0.02, bevelSegments: 2, curveSegments: 8
+  });
   const coinMat = new THREE.MeshStandardMaterial({
-    color: 0xffc400, metalness: 0.85, roughness: 0.25, emissive: 0x6b3f00, emissiveIntensity: 0.45, envMapIntensity: 1.25
+    color: 0xffc400, metalness: 0.88, roughness: 0.18, emissive: 0x6b3f00, emissiveIntensity: 0.40, envMapIntensity: 1.5
   });
   const coinRingMat = new THREE.MeshStandardMaterial({
-    color: 0xc98a00, metalness: 0.8, roughness: 0.32, emissive: 0x3a2200, emissiveIntensity: 0.35, envMapIntensity: 1.1
+    color: 0xd99500, metalness: 0.86, roughness: 0.24, emissive: 0x3a2200, emissiveIntensity: 0.35, envMapIntensity: 1.35
   });
+  const coinStarMat = new THREE.MeshStandardMaterial({
+    color: 0xffe066, metalness: 0.84, roughness: 0.16, emissive: 0xffb300, emissiveIntensity: 0.38, envMapIntensity: 1.5
+  });
+  const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.62, depthWrite: false, toneMapped: false });
+  const glintGeo = new THREE.SphereGeometry(0.028, 8, 6);
 
-  // star geometry (5-point extruded)
-  const starShape = new THREE.Shape();
-  for (let i = 0; i < 10; i++) {
-    const rr = i % 2 === 0 ? 0.56 : 0.25;
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const px = Math.cos(a) * rr, py = Math.sin(a) * rr;
-    if (i === 0) starShape.moveTo(px, py); else starShape.lineTo(px, py);
-  }
-  starShape.closePath();
-  const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.16, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2 });
+  // ---- stars: puffy cushion 5-point star (large bevel) + warm gold emissive halo rim ----
+  const starGeo = new THREE.ExtrudeGeometry(roundedStarShape(0.62, 0.36), {
+    depth: 0.14, bevelEnabled: true, bevelSize: 0.15, bevelThickness: 0.17, bevelSegments: 5, curveSegments: 12
+  });
   starGeo.center();
+  const starHaloGeo = new THREE.ExtrudeGeometry(roundedStarShape(0.70, 0.40), {
+    depth: 0.03, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.03, bevelSegments: 2, curveSegments: 10
+  });
+  starHaloGeo.center();
   const starMat = new THREE.MeshStandardMaterial({
-    color: 0xffd94a, metalness: 0.75, roughness: 0.22, emissive: 0xffaa00, emissiveIntensity: 0.55, envMapIntensity: 1.25
+    color: 0xffd94a, metalness: 0.55, roughness: 0.24, emissive: 0xffaa00, emissiveIntensity: 0.72, envMapIntensity: 1.35
+  });
+  const starHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffe27a, transparent: true, opacity: 0.30, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending
   });
 
-  // shared obstacle materials (normalMap = procedural detail normal, env-tuned normalScale via detailMats)
-  const M = {
-    wood: detailStd(0xc98a4b, { r: 0.78, normalFactor: 0.75 }),
-    woodDark: detailStd(0x8a5626, { r: 0.85, normalFactor: 0.7 }),
-    orange: detailStd(0xff7b1c, { r: 0.62, normalFactor: 0.55 }),
-    orangeDark: detailStd(0xc94e00, { r: 0.7, normalFactor: 0.55 }),
-    white: detailStd(0xf4f6fa, { r: 0.66, normalFactor: 0.5 }),
-    yellow: detailStd(0xffdd46, { r: 0.6, metalness: 0.1, normalFactor: 0.45 }),
-    black: detailStd(0x1b1b2b, { r: 0.5, normalFactor: 0.35 }),
-    metal: detailStd(0x9aa8c7, { r: 0.35, m: 0.65, normalFactor: 0.45 }),
-    metalDark: detailStd(0x555f78, { r: 0.45, m: 0.55, normalFactor: 0.45 }),
-    green: detailStd(0x5f9e4a, { r: 0.74, normalFactor: 0.65 }),
-    greenDark: detailStd(0x3f7a2e, { r: 0.8, normalFactor: 0.65 }),
-    red: new THREE.MeshStandardMaterial({ color: 0xff3b3b, emissive: 0xff2a2a, emissiveIntensity: 0.9, roughness: 0.35, metalness: 0.1 }),
-    blue: detailStd(0x4a6cf7, { r: 0.6, normalFactor: 0.5 }),
-    blueLight: detailStd(0x8fa8ff, { r: 0.62, normalFactor: 0.45 }),
-    squirrel: detailStd(0xc96b2b, { r: 0.8, normalFactor: 0.7 }),
-    squirrelLight: detailStd(0xe0823d, { r: 0.78, normalFactor: 0.65 }),
-    bomb: detailStd(0x23243a, { r: 0.3, m: 0.35, normalFactor: 0.3 }),
-    fuse: detailStd(0xc98a4b, { r: 0.8, normalFactor: 0.5 }),
+  // ---- powerups: glossy translucent glass marble capsule + floating cute 3D icon ----
+  const puKinds = ['magnet', 'shield', 'boost', 'freeze', 'bomb', 'heart'];
+  const puCols = { magnet: 0x53b5f9, shield: 0x2df0c8, boost: 0xffc400, freeze: 0x7fe3ff, bomb: 0xff9f43, heart: 0xff6b95 };
+  const puGlassGeo = new THREE.SphereGeometry(0.46, 26, 20);
+  const puHighlightGeo = new THREE.SphereGeometry(0.06, 10, 8);
+  const puRingGeo = new THREE.TorusGeometry(0.55, 0.028, 8, 28);
+  const puGlassMat = {}, puRingMat = {}, puCoreMat = {}, puGlass = {};
+  for (let i = 0; i < puKinds.length; i++) {
+    const k = puKinds[i], col = puCols[k];
+    puGlassMat[k] = new THREE.MeshPhysicalMaterial({
+      color: col, transparent: true, opacity: 0.24, roughness: 0.08, metalness: 0.0,
+      clearcoat: 1.0, clearcoatRoughness: 0.04, envMapIntensity: 1.8, depthWrite: false
+    });
+    puCoreMat[k] = new THREE.MeshStandardMaterial({
+      color: col, emissive: col, emissiveIntensity: 0.55, roughness: 0.3, metalness: 0.1, transparent: true, opacity: 0.16, depthWrite: false
+    });
+    puRingMat[k] = new THREE.MeshStandardMaterial({
+      color: 0xffffff, emissive: col, emissiveIntensity: 0.7, roughness: 0.3, metalness: 0.2, transparent: true, opacity: 0.55
+    });
+    puGlass[k] = {
+      glass: new THREE.Mesh(puGlassGeo, puGlassMat[k]),
+      core: new THREE.Mesh(new THREE.SphereGeometry(0.30, 18, 14), puCoreMat[k]),
+      highlight: new THREE.Mesh(puHighlightGeo, glintMat),
+      ring: new THREE.Mesh(puRingGeo, puRingMat[k])
+    };
+  }
+  // shared icon materials / geometries
+  const iconMats = {
+    white: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.28, metalness: 0.25, envMapIntensity: 1.2 }),
+    red: new THREE.MeshStandardMaterial({ color: 0xff4d5e, roughness: 0.3, metalness: 0.2, emissive: 0x5a1018, emissiveIntensity: 0.4 }),
+    silver: new THREE.MeshStandardMaterial({ color: 0xe8eef8, roughness: 0.2, metalness: 0.75, envMapIntensity: 1.3 }),
+    gold: new THREE.MeshStandardMaterial({ color: 0xffd84a, roughness: 0.22, metalness: 0.55, emissive: 0xffaa00, emissiveIntensity: 0.55 }),
+    mint: new THREE.MeshStandardMaterial({ color: 0xf2fffb, roughness: 0.28, metalness: 0.15, emissive: 0x2df0c8, emissiveIntensity: 0.35 }),
+    ice: new THREE.MeshStandardMaterial({ color: 0xeafcff, roughness: 0.2, metalness: 0.2, emissive: 0x7fe3ff, emissiveIntensity: 0.5 }),
+    dark: new THREE.MeshStandardMaterial({ color: 0x23243a, roughness: 0.22, metalness: 0.5 }),
+    pink: new THREE.MeshStandardMaterial({ color: 0xff7aa2, roughness: 0.26, metalness: 0.15, emissive: 0xb02448, emissiveIntensity: 0.45 }),
     spark: new THREE.MeshBasicMaterial({ color: 0xffdd46 })
   };
-
-  const powerupCols = {
-    magnet: 0x53b5f9, shield: 0x2df0c8, boost: 0xffc400,
-    freeze: 0x7fe3ff, bomb: 0xff9f43, heart: 0xff6b95
+  const iconGeos = {
+    magnetArc: new THREE.TorusGeometry(0.15, 0.055, 10, 18, Math.PI),
+    magnetTip: new THREE.CapsuleGeometry(0.052, 0.07, 4, 10),
+    shield: new THREE.ExtrudeGeometry(shieldShape(0.42), { depth: 0.07, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 3, curveSegments: 10 }),
+    bolt: new THREE.ExtrudeGeometry(boltShape(0.60), { depth: 0.07, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2 }),
+    snowArm: roundedBoxGeo(0.055, 0.42, 0.06, 0.027, 0.02),
+    snowCore: new THREE.SphereGeometry(0.085, 10, 8),
+    bombBody: new THREE.SphereGeometry(0.19, 16, 12),
+    bombFuse: new THREE.CapsuleGeometry(0.035, 0.10, 4, 8),
+    bombSpark: new THREE.SphereGeometry(0.055, 8, 6),
+    heart: new THREE.ExtrudeGeometry(heartShape(0.62), { depth: 0.08, bevelEnabled: true, bevelSize: 0.07, bevelThickness: 0.06, bevelSegments: 4, curveSegments: 12 })
   };
-  const powerupMats = {};
-  for (const k of Object.keys(powerupCols)) {
-    powerupMats[k] = new THREE.MeshStandardMaterial({
-      color: powerupCols[k], emissive: powerupCols[k], emissiveIntensity: 0.5,
-      roughness: 0.24, metalness: 0.2, envMapIntensity: 1.0
-    });
+  iconGeos.shield.center(); iconGeos.bolt.center(); iconGeos.heart.center();
+
+  function buildPowerupIcon(kind) {
+    const g = new THREE.Group();
+    if (kind === 'magnet') {
+      const arc = new THREE.Mesh(iconGeos.magnetArc, iconMats.red);
+      arc.rotation.z = Math.PI; g.add(arc);
+      for (let s = -1; s <= 1; s += 2) {
+        const tip = new THREE.Mesh(iconGeos.magnetTip, iconMats.silver);
+        tip.position.set(s * 0.15, -0.02, 0); g.add(tip);
+      }
+    } else if (kind === 'shield') {
+      g.add(new THREE.Mesh(iconGeos.shield, iconMats.mint));
+    } else if (kind === 'boost') {
+      g.add(new THREE.Mesh(iconGeos.bolt, iconMats.gold));
+    } else if (kind === 'freeze') {
+      for (let k = 0; k < 3; k++) {
+        const arm = new THREE.Mesh(iconGeos.snowArm, iconMats.ice);
+        arm.rotation.z = (k * Math.PI) / 3; g.add(arm);
+      }
+      g.add(new THREE.Mesh(iconGeos.snowCore, iconMats.white));
+    } else if (kind === 'bomb') {
+      g.add(new THREE.Mesh(iconGeos.bombBody, iconMats.dark));
+      const fuse = new THREE.Mesh(iconGeos.bombFuse, iconMats.white);
+      fuse.position.set(0.10, 0.18, 0); fuse.rotation.z = -0.5; g.add(fuse);
+      const sp = new THREE.Mesh(iconGeos.bombSpark, iconMats.spark);
+      sp.position.set(0.16, 0.27, 0); g.add(sp);
+    } else if (kind === 'heart') {
+      g.add(new THREE.Mesh(iconGeos.heart, iconMats.pink));
+    }
+    return g;
   }
-  const orbGeo = new THREE.SphereGeometry(0.44, 18, 14);
-  const ringP = new THREE.TorusGeometry(0.64, 0.05, 8, 24);
-  const ringPMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.3, metalness: 0.2 });
+
+  // ---- shared obstacle materials (satin vinyl-toy look; roughness ~0.55–0.72 for body parts) ----
+  const M = {
+    wood: detailStd(0xd09555, { r: 0.68, normalFactor: 0.55 }),
+    woodDark: detailStd(0x9a612f, { r: 0.72, normalFactor: 0.5 }),
+    orange: detailStd(0xff7b2c, { r: 0.58, normalFactor: 0.4 }),
+    orangeDark: detailStd(0xd9540a, { r: 0.62, normalFactor: 0.4 }),
+    white: detailStd(0xf6f8fc, { r: 0.6, normalFactor: 0.35 }),
+    yellow: detailStd(0xffdd46, { r: 0.56, metalness: 0.08, normalFactor: 0.35 }),
+    black: detailStd(0x232338, { r: 0.5, normalFactor: 0.3 }),
+    metal: detailStd(0xa7b4d2, { r: 0.34, m: 0.6, normalFactor: 0.4 }),
+    metalDark: detailStd(0x5c6680, { r: 0.44, m: 0.5, normalFactor: 0.4 }),
+    green: detailStd(0x66a852, { r: 0.68, normalFactor: 0.5 }),
+    greenDark: detailStd(0x45803a, { r: 0.72, normalFactor: 0.5 }),
+    red: new THREE.MeshStandardMaterial({ color: 0xff3b4a, emissive: 0xff2a3a, emissiveIntensity: 0.85, roughness: 0.32, metalness: 0.1 }),
+    blue: detailStd(0x5a7cff, { r: 0.58, normalFactor: 0.4 }),
+    blueLight: detailStd(0xa9beff, { r: 0.58, normalFactor: 0.35 }),
+    squirrel: detailStd(0xd47a38, { r: 0.68, normalFactor: 0.5 }),
+    squirrelLight: detailStd(0xf0a15c, { r: 0.66, normalFactor: 0.45 }),
+    bomb: detailStd(0x2a2c4a, { r: 0.16, m: 0.55, normalFactor: 0.18, envMapIntensity: 1.2 }),
+    fuse: detailStd(0xd9a05a, { r: 0.66, normalFactor: 0.4 }),
+    pink: detailStd(0xff8fa6, { r: 0.6, normalFactor: 0.3 }),
+    ribbon: detailStd(0xff5f7a, { r: 0.6, normalFactor: 0.3 }),
+    eyeWhite: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.02 }),
+    eyeBlack: new THREE.MeshStandardMaterial({ color: 0x16161f, roughness: 0.22, metalness: 0.1 }),
+    eyeRed: new THREE.MeshStandardMaterial({ color: 0xff3040, emissive: 0xff2030, emissiveIntensity: 0.9, roughness: 0.3 }),
+    spark: new THREE.MeshBasicMaterial({ color: 0xffdd46 })
+  };
+  const sparkHaloMat = new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
+  const bombGlintMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false });
 
   pools = {
     coinMat, coinRoughness: coinMat.roughness, coinMetalness: coinMat.metalness,
-    allMeshes: [],
+    coinParts: ['extrudeBody', 'torusRim', 'domeDisc', 'embossStar'],
+    starBevel: { bevelSize: 0.15, bevelThickness: 0.17, bevelSegments: 5 },
+    powerupGlass: { material: 'MeshPhysicalMaterial', clearcoat: 1.0, roughness: 0.08, icons: puKinds.slice() },
+    allMeshes: [], meshCount: 0, aoCount: 0,
     coin: [], star: [], powerup: { magnet: [], shield: [], boost: [], freeze: [], bomb: [], heart: [] },
     obs: { squirrel: [], cone: [], crate: [], tallCrate: [], barrier: [], bomb: [], drone: [], bird: [], walker: [] }
   };
 
-  // coins (32)
+  function attachEntityAO(group, designW, opacity) {
+    const ao = makeAOMesh(designW * 0.62, opacity);
+    scene.add(ao);
+    group.userData.ao = ao;
+    pools.aoCount++;
+    return ao;
+  }
+  function countMeshes(group) {
+    group.traverse(function (o) { if (o.isMesh) pools.meshCount++; });
+  }
+
+  // coins (32) — 4-part beveled gold toy coin + glint
   for (let i = 0; i < 32; i++) {
     const g = new THREE.Group();
-    const m = new THREE.Mesh(coinGeo, coinMat);
-    const r = new THREE.Mesh(ringGeo, coinRingMat); r.position.z = 0.1;
-    g.add(m, r);
+    const body = new THREE.Mesh(coinBodyGeo, coinMat); g.add(body);
+    const rim = new THREE.Mesh(coinRimGeo, coinRingMat); g.add(rim);
+    const dome = new THREE.Mesh(coinDomeGeo, coinMat); dome.position.z = 0.085; g.add(dome);
+    const star = new THREE.Mesh(coinStarGeo, coinStarMat); star.position.z = 0.135; g.add(star);
+    const glint = new THREE.Mesh(glintGeo, glintMat); glint.position.set(-0.19, 0.20, 0.10); g.add(glint);
+    setShadowCasters(g);
     g.visible = false;
     scene.add(g);
-    const item = { obj: g, kind: 'coin', designW: 1.0, designH: 1.0 };
-    pools.coin.push(item); pools.allMeshes.push(item);
+    const item = { obj: g, kind: 'coin', designW: 1.0, designH: 1.0, ao: attachEntityAO(g, 1.0, 0.44) };
+    countMeshes(g); pools.coin.push(item); pools.allMeshes.push(item);
   }
-  // stars (16)
+  // stars (16) — puffy cushion star + gold halo rim
   for (let i = 0; i < 16; i++) {
     const g = new THREE.Group();
-    const m = new THREE.Mesh(starGeo, starMat);
-    g.add(m);
+    const m = new THREE.Mesh(starGeo, starMat); g.add(m);
+    const halo = new THREE.Mesh(starHaloGeo, starHaloMat); g.add(halo);
+    setShadowCasters(g);
     g.visible = false;
     scene.add(g);
-    const item = { obj: g, kind: 'star', designW: 1.12, designH: 1.12 };
-    pools.star.push(item); pools.allMeshes.push(item);
+    const item = { obj: g, kind: 'star', designW: 1.12, designH: 1.12, ao: attachEntityAO(g, 1.12, 0.44) };
+    countMeshes(g); pools.star.push(item); pools.allMeshes.push(item);
   }
-  // powerups (3 per kind = 18)
-  for (const kind of Object.keys(powerupMats)) {
+  // powerups (3 per kind = 18) — glass marble capsule with floating 3D icon
+  for (let ki = 0; ki < puKinds.length; ki++) {
+    const kind = puKinds[ki];
     for (let i = 0; i < 3; i++) {
       const g = new THREE.Group();
-      const core = new THREE.Mesh(orbGeo, powerupMats[kind]);
-      const ring = new THREE.Mesh(ringP, ringPMat);
-      g.add(core, ring);
-      g.visible = false;
+      const parts = puGlass[kind];
+      const glass = new THREE.Mesh(parts.glass.geometry, parts.glass.material);
+      const core = new THREE.Mesh(parts.core.geometry, parts.core.material);
+      const ring = new THREE.Mesh(parts.ring.geometry, parts.ring.material);
+      ring.rotation.x = Math.PI / 2;
+      const highlight = new THREE.Mesh(parts.highlight.geometry, parts.highlight.material);
+      highlight.position.set(-0.17, 0.22, 0.34);
+      highlight.scale.set(1.5, 0.8, 0.4);
+      const icon = buildPowerupIcon(kind);
+      icon.scale.setScalar(1.22);
+      g.add(core, icon, ring, highlight, glass);
       g.userData.ring = ring;
+      g.userData.icon = icon;
+      setShadowCasters(g);
+      g.visible = false;
       scene.add(g);
-      const item = { obj: g, kind: 'powerup', puKind: kind, designW: 1.28, designH: 1.28 };
-      pools.powerup[kind].push(item); pools.allMeshes.push(item);
+      const item = { obj: g, kind: 'powerup', puKind: kind, designW: 1.28, designH: 1.28, ao: attachEntityAO(g, 1.16, 0.44) };
+      countMeshes(g); pools.powerup[kind].push(item); pools.allMeshes.push(item);
     }
   }
   // obstacles: 4 meshes per kind (9 kinds = 36)
   for (const kind of Object.keys(pools.obs)) {
     for (let i = 0; i < 4; i++) {
-      const built = buildObstacleMesh(kind, M);
+      const built = buildObstacleMesh(kind, M, { sparkHaloMat: sparkHaloMat, bombGlintMat: bombGlintMat });
       built.obj.visible = false;
       scene.add(built.obj);
-      const item = { obj: built.obj, kind, designW: built.w, designH: built.h, parts: built.parts || null };
-      pools.obs[kind].push(item); pools.allMeshes.push(item);
+      setShadowCasters(built.obj);
+      const item = { obj: built.obj, kind, designW: built.w, designH: built.h, parts: built.parts || null, ao: attachEntityAO(built.obj, Math.max(built.w, built.h * 0.8), 0.5) };
+      countMeshes(built.obj); pools.obs[kind].push(item); pools.allMeshes.push(item);
     }
   }
 }
@@ -1129,119 +1650,173 @@ function obsMesh(geo, mat, x, y, z) {
   return m;
 }
 
-// geometry bottom sits at y = 0; world sizes match game px sizes × GL_PX
-function buildObstacleMesh(kind, M) {
+// geometry bottom sits at y = 0; world sizes match game px sizes × GL_PX. Every kind is rounded into a vinyl toy.
+function buildObstacleMesh(kind, M, extra) {
   const g = new THREE.Group();
   const parts = {};
   const W = (px) => px * GL_PX;
   let w = 1.0, h = 1.0;
   if (kind === 'cone') {
     w = W(26); h = W(34); // 1.04 × 1.36
-    g.add(obsMesh(new THREE.BoxGeometry(w * 0.92, 0.09, 0.62), M.orangeDark, 0, 0.045, 0));
-    g.add(obsMesh(new THREE.ConeGeometry(w * 0.4, h - 0.12, 12), M.orange, 0, 0.09 + (h - 0.12) / 2, 0));
-    g.add(obsMesh(new THREE.CylinderGeometry(w * 0.24, w * 0.30, 0.15, 12), M.white, 0, 0.09 + (h - 0.12) * 0.58, 0));
+    const base = obsMesh(new THREE.TorusGeometry(w * 0.40, 0.065, 10, 24), M.orangeDark, 0, 0.065, 0);
+    base.rotation.x = Math.PI / 2; g.add(base);
+    const bodyH = h - 0.20;
+    g.add(obsMesh(new THREE.ConeGeometry(w * 0.37, bodyH, 18), M.orange, 0, 0.08 + bodyH / 2, 0));
+    g.add(obsMesh(new THREE.SphereGeometry(w * 0.10, 14, 10), M.orange, 0, 0.08 + bodyH - 0.015, 0));
+    const stripeR = w * 0.37 * (1 - 0.56) + 0.02;
+    const stripe = obsMesh(new THREE.TorusGeometry(stripeR, 0.038, 8, 20), M.white, 0, 0.08 + bodyH * 0.56, 0);
+    stripe.rotation.x = Math.PI / 2; g.add(stripe);
+    g.add(obsMesh(new THREE.SphereGeometry(w * 0.085, 12, 10), M.white, 0, 0.08 + bodyH * 0.9, 0)); // round white tip dot
   } else if (kind === 'crate' || kind === 'tallCrate') {
     const tall = kind === 'tallCrate';
     w = W(34); h = W(tall ? 54 : 34);
     const d = w * 0.92;
     if (tall) {
-      g.add(obsMesh(new THREE.BoxGeometry(w * 0.94, h * 0.47, d), M.wood, 0, h * 0.235, 0));
-      g.add(obsMesh(new THREE.BoxGeometry(w * 0.86, h * 0.47, d * 0.94), M.woodDark, 0.02, h * 0.75, 0));
+      g.add(obsMesh(roundedBoxGeo(w * 0.92, h * 0.46, d, 0.14, 0.08), M.wood, 0, h * 0.24, 0));
+      g.add(obsMesh(roundedBoxGeo(w * 0.84, h * 0.45, d * 0.94, 0.14, 0.08), M.woodDark, 0.02, h * 0.73, 0));
+      g.add(obsMesh(roundedBoxGeo(w * 0.14, h * 0.92, 0.05, 0.02, 0.02), M.ribbon, 0, h * 0.48, d / 2 + 0.05));
+      const topBow = obsMesh(new THREE.SphereGeometry(w * 0.10, 12, 10), M.ribbon, 0, h * 0.985, 0);
+      topBow.scale.set(1.2, 0.7, 1.2); g.add(topBow);
     } else {
-      g.add(obsMesh(new THREE.BoxGeometry(w * 0.94, h * 0.96, d), M.wood, 0, h * 0.48, 0));
+      g.add(obsMesh(roundedBoxGeo(w * 0.92, h * 0.90, d, 0.18, 0.09), M.wood, 0, h * 0.47, 0));
+      g.add(obsMesh(roundedBoxGeo(w * 0.14, h * 0.92, 0.05, 0.02, 0.02), M.ribbon, 0, h * 0.47, d / 2 + 0.05));
+      g.add(obsMesh(roundedBoxGeo(w * 0.92, h * 0.14, 0.05, 0.02, 0.02), M.ribbon, 0, h * 0.47, d / 2 + 0.055));
+      const bowL = obsMesh(new THREE.SphereGeometry(w * 0.11, 12, 10), M.ribbon, -w * 0.12, h * 0.955, 0);
+      bowL.scale.set(1.2, 0.72, 1.0);
+      const bowR = obsMesh(new THREE.SphereGeometry(w * 0.11, 12, 10), M.ribbon, w * 0.12, h * 0.955, 0);
+      bowR.scale.set(1.2, 0.72, 1.0);
+      g.add(bowL, bowR, obsMesh(new THREE.SphereGeometry(w * 0.06, 10, 8), M.yellow, 0, h * 0.965, 0.02));
     }
-    // diagonal plank detail on camera-facing (+z) face
-    const p1 = obsMesh(new THREE.BoxGeometry(w * 0.14, h * 0.9, 0.05), M.woodDark, 0, h * 0.5, d / 2 + 0.02);
-    p1.rotation.z = 0.78;
-    const p2 = obsMesh(new THREE.BoxGeometry(w * 0.14, h * 0.9, 0.05), M.woodDark, 0, h * 0.5, d / 2 + 0.02);
-    p2.rotation.z = -0.78;
-    g.add(p1, p2);
   } else if (kind === 'barrier') {
     w = W(44); h = W(36); // 1.76 × 1.44
-    g.add(obsMesh(new THREE.BoxGeometry(w * 0.96, h * 0.4, 0.16), M.yellow, 0, h * 0.76, 0));
+    const barR = h * 0.15;
+    const bar = obsMesh(new THREE.CapsuleGeometry(barR, w * 0.68, 8, 16), M.yellow, 0, h * 0.76, 0);
+    bar.rotation.z = Math.PI / 2; g.add(bar);
     for (let k = 0; k < 3; k++) {
-      const b = obsMesh(new THREE.BoxGeometry(w * 0.1, h * 0.34, 0.02), M.black, (-0.65 + k * 0.65) * w * 0.36, h * 0.76, 0.09);
-      b.rotation.z = -0.35;
-      g.add(b);
+      const b = obsMesh(roundedBoxGeo(w * 0.10, h * 0.28, 0.30, 0.03, 0.025), M.black, (-0.72 + k * 0.72) * w * 0.30, h * 0.76, 0.14);
+      b.rotation.z = -0.32; g.add(b);
     }
-    g.add(obsMesh(new THREE.BoxGeometry(w * 0.11, h * 0.56, 0.14), M.metalDark, -w * 0.34, h * 0.28, 0));
-    g.add(obsMesh(new THREE.BoxGeometry(w * 0.11, h * 0.56, 0.14), M.metalDark, w * 0.34, h * 0.28, 0));
+    for (let s = -1; s <= 1; s += 2) {
+      g.add(obsMesh(new THREE.CapsuleGeometry(h * 0.075, h * 0.40, 6, 12), M.metalDark, s * w * 0.32, h * 0.30, 0));
+      const foot = obsMesh(new THREE.SphereGeometry(h * 0.115, 12, 10), M.metalDark, s * w * 0.32, h * 0.075, 0);
+      foot.scale.set(1.25, 0.62, 1.0); g.add(foot);
+    }
+    const lamp = obsMesh(new THREE.SphereGeometry(h * 0.065, 12, 10), M.red, 0, h * 0.965, 0);
+    g.add(lamp); parts.lamp = lamp;
   } else if (kind === 'bomb') {
     w = W(32); h = W(34);
-    g.add(obsMesh(new THREE.SphereGeometry(w * 0.42, 16, 12), M.bomb, 0, h * 0.42, 0));
-    const fuse = obsMesh(new THREE.CylinderGeometry(0.045, 0.06, 0.36, 6), M.fuse, w * 0.12, h * 0.88, 0);
-    fuse.rotation.z = -0.5;
-    g.add(fuse);
-    const spark = obsMesh(new THREE.SphereGeometry(0.11, 8, 8), M.spark, w * 0.28, h * 0.99, 0);
+    const r = w * 0.43;
+    g.add(obsMesh(new THREE.SphereGeometry(r, 22, 16), M.bomb, 0, h * 0.42, 0));
+    const glint = obsMesh(new THREE.SphereGeometry(r * 0.26, 12, 10), extra.bombGlintMat, -r * 0.34, h * 0.42 + r * 0.32, r * 0.62);
+    glint.scale.set(1.25, 0.62, 0.35); g.add(glint);
+    const cap = obsMesh(new THREE.CylinderGeometry(r * 0.34, r * 0.4, 0.12, 14), M.metalDark, 0, h * 0.42 + r * 0.94, 0);
+    g.add(cap);
+    const fuse = obsMesh(new THREE.CapsuleGeometry(0.058, 0.24, 5, 10), M.fuse, w * 0.14, h * 0.88, 0);
+    fuse.rotation.z = -0.5; g.add(fuse);
+    const spark = new THREE.Group();
+    spark.position.set(w * 0.28, h * 0.985, 0);
+    spark.add(new THREE.Mesh(new THREE.SphereGeometry(0.10, 10, 8), M.spark));
+    spark.add(new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 8), extra.sparkHaloMat));
     g.add(spark);
     parts.spark = spark;
   } else if (kind === 'drone') {
     w = W(38); h = W(26); // 1.52 × 1.04
-    const bodyY = h * 0.55;
-    g.add(obsMesh(new THREE.BoxGeometry(w * 0.52, h * 0.3, w * 0.5), M.metal, 0, bodyY, 0));
-    const eye = obsMesh(new THREE.SphereGeometry(0.12, 10, 8), M.red, 0, bodyY, w * 0.26);
-    g.add(eye);
+    const bodyY = h * 0.58;
+    const body = obsMesh(new THREE.SphereGeometry(0.36, 20, 14), M.metal, 0, bodyY, 0);
+    body.scale.set(1.25, 0.74, 1.1); g.add(body);
+    // cute face (white eyes + dark pupils) + belly light
+    for (let s = -1; s <= 1; s += 2) {
+      g.add(obsMesh(new THREE.SphereGeometry(0.105, 12, 10), M.eyeWhite, s * 0.15, bodyY + 0.05, 0.34));
+      g.add(obsMesh(new THREE.SphereGeometry(0.052, 10, 8), M.eyeBlack, s * 0.15, bodyY + 0.05, 0.425));
+    }
+    g.add(obsMesh(new THREE.SphereGeometry(0.06, 10, 8), M.blueLight, 0, bodyY - 0.14, 0.31));
     const rotors = [];
     for (let s = -1; s <= 1; s += 2) {
-      g.add(obsMesh(new THREE.BoxGeometry(w * 0.22, 0.06, 0.1), M.metalDark, s * w * 0.34, bodyY + 0.02, 0));
-      const r = obsMesh(new THREE.CylinderGeometry(w * 0.17, w * 0.17, 0.04, 12), M.metalDark, s * w * 0.44, bodyY + 0.12, 0);
-      r.userData.spinSign = s;
-      g.add(r);
-      rotors.push(r);
+      const arm = obsMesh(new THREE.CapsuleGeometry(0.045, w * 0.2, 4, 8), M.metalDark, s * w * 0.30, bodyY + 0.04, 0);
+      arm.rotation.z = Math.PI / 2; g.add(arm);
+      const rotorPos = s * w * 0.43;
+      const guard = obsMesh(new THREE.TorusGeometry(w * 0.155, 0.028, 8, 18), M.metalDark, rotorPos, bodyY + 0.16, 0);
+      guard.rotation.x = Math.PI / 2; g.add(guard);
+      const rg = new THREE.Group();
+      rg.position.set(rotorPos, bodyY + 0.16, 0);
+      const blade = new THREE.Mesh(roundedBoxGeo(w * 0.34, 0.045, 0.075, 0.02, 0.015), M.blueLight);
+      const blade2 = new THREE.Mesh(roundedBoxGeo(0.075, 0.045, w * 0.34, 0.02, 0.015), M.blueLight);
+      rg.add(blade, blade2, new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), M.metalDark));
+      rg.userData.spinSign = s;
+      g.add(rg);
+      rotors.push(rg);
     }
-    g.add(obsMesh(new THREE.BoxGeometry(0.08, h * 0.4, 0.08), M.metalDark, -w * 0.2, h * 0.15, 0));
-    g.add(obsMesh(new THREE.BoxGeometry(0.08, h * 0.4, 0.08), M.metalDark, w * 0.2, h * 0.15, 0));
+    for (let s = -1; s <= 1; s += 2) {
+      g.add(obsMesh(new THREE.CapsuleGeometry(0.05, h * 0.26, 4, 10), M.metalDark, s * w * 0.2, h * 0.22, 0));
+      const foot = obsMesh(new THREE.SphereGeometry(0.085, 10, 8), M.metalDark, s * w * 0.2, h * 0.05, 0.04);
+      g.add(foot);
+    }
     parts.rotors = rotors;
   } else if (kind === 'bird') {
     w = W(36); h = W(24); // 1.44 × 0.96
     const bodyY = h * 0.5;
-    g.add(obsMesh(new THREE.SphereGeometry(0.36, 14, 10), M.blue, 0, bodyY, 0)).scale.set(0.85, 0.72, 1.25);
-    g.add(obsMesh(new THREE.SphereGeometry(0.22, 12, 8), M.blueLight, 0, bodyY + 0.18, 0.32));
-    const beak = obsMesh(new THREE.ConeGeometry(0.1, 0.26, 8), M.yellow, 0, bodyY + 0.16, 0.58);
-    beak.rotation.x = Math.PI / 2;
-    g.add(beak);
-    const wingGeo = new THREE.BoxGeometry(w * 0.46, 0.07, h * 0.42);
+    const body = obsMesh(new THREE.SphereGeometry(0.36, 18, 14), M.blue, 0, bodyY, 0);
+    body.scale.set(0.9, 0.78, 1.2); g.add(body);
+    g.add(obsMesh(new THREE.SphereGeometry(0.24, 16, 12), M.blue, 0, bodyY + 0.18, 0.30));
+    const beak = obsMesh(new THREE.ConeGeometry(0.095, 0.2, 12), M.yellow, 0, bodyY + 0.15, 0.56);
+    beak.rotation.x = Math.PI / 2; g.add(beak);
+    g.add(obsMesh(new THREE.SphereGeometry(0.055, 10, 8), M.orangeDark, 0, bodyY + 0.15, 0.67)); // rounded beak tip
+    for (let s = -1; s <= 1; s += 2) {
+      g.add(obsMesh(new THREE.SphereGeometry(0.072, 10, 8), M.eyeWhite, s * 0.10, bodyY + 0.25, 0.50));
+      g.add(obsMesh(new THREE.SphereGeometry(0.04, 8, 6), M.eyeBlack, s * 0.10, bodyY + 0.25, 0.555));
+    }
+    const wingGeo = new THREE.SphereGeometry(0.27, 12, 8);
     const wingL = new THREE.Group(); wingL.position.set(-0.24, bodyY + 0.06, 0);
-    const wlm = obsMesh(wingGeo, M.blueLight, -w * 0.23, 0, 0);
-    wingL.add(wlm);
+    const wlm = obsMesh(wingGeo, M.blueLight, -w * 0.22, 0, 0); wlm.scale.set(1.05, 0.26, 0.95); wingL.add(wlm);
     const wingR = new THREE.Group(); wingR.position.set(0.24, bodyY + 0.06, 0);
-    const wrm = obsMesh(wingGeo, M.blueLight, w * 0.23, 0, 0);
-    wingR.add(wrm);
+    const wrm = obsMesh(wingGeo, M.blueLight, w * 0.22, 0, 0); wrm.scale.set(1.05, 0.26, 0.95); wingR.add(wrm);
     g.add(wingL, wingR);
+    const tail = obsMesh(new THREE.SphereGeometry(0.16, 10, 8), M.blueLight, 0, bodyY - 0.02, -0.42);
+    tail.scale.set(1.3, 0.5, 1.0); g.add(tail);
     parts.wingL = wingL; parts.wingR = wingR;
   } else if (kind === 'squirrel') {
     w = W(34); h = W(28); // 1.36 × 1.12
-    const b = obsMesh(new THREE.SphereGeometry(0.42, 14, 10), M.squirrel, 0, h * 0.36, 0);
-    b.scale.set(0.9, 1.0, 1.15);
-    g.add(b);
-    g.add(obsMesh(new THREE.SphereGeometry(0.3, 12, 10), M.squirrelLight, 0, h * 0.72, 0.2));
-    const tail = obsMesh(new THREE.SphereGeometry(0.34, 12, 10), M.squirrelLight, 0.34, h * 0.62, -0.12);
-    tail.scale.set(0.65, 1.25, 0.65);
-    tail.rotation.z = -0.4;
-    g.add(tail);
+    const b = obsMesh(new THREE.SphereGeometry(0.42, 18, 14), M.squirrel, 0, h * 0.36, 0);
+    b.scale.set(0.9, 1.0, 1.15); g.add(b);
+    g.add(obsMesh(new THREE.SphereGeometry(0.31, 16, 12), M.squirrelLight, 0, h * 0.72, 0.20));
+    // big round ears + inner pink
     for (let s = -1; s <= 1; s += 2) {
-      const ear = obsMesh(new THREE.ConeGeometry(0.11, 0.26, 6), M.squirrelLight, s * 0.16, h * 0.96, 0.18);
-      g.add(ear);
-      g.add(obsMesh(new THREE.SphereGeometry(0.055, 8, 6), M.black, s * 0.11, h * 0.76, 0.44));
+      const ear = obsMesh(new THREE.SphereGeometry(0.125, 12, 10), M.squirrelLight, s * 0.17, h * 0.98, 0.16);
+      ear.scale.set(0.8, 1.25, 0.6); g.add(ear);
+      const inner = obsMesh(new THREE.SphereGeometry(0.07, 10, 8), M.pink, s * 0.17, h * 0.98, 0.205);
+      inner.scale.set(0.75, 1.1, 0.4); g.add(inner);
+      g.add(obsMesh(new THREE.SphereGeometry(0.075, 10, 8), M.eyeWhite, s * 0.13, h * 0.76, 0.455));
+      g.add(obsMesh(new THREE.SphereGeometry(0.045, 8, 6), M.eyeBlack, s * 0.13, h * 0.76, 0.51));
+      g.add(obsMesh(new THREE.SphereGeometry(0.085, 10, 8), M.squirrelLight, s * 0.15, h * 0.30, 0.34));
     }
+    g.add(obsMesh(new THREE.SphereGeometry(0.045, 8, 6), M.eyeRed, 0, h * 0.67, 0.52));
+    // fluffy puffy tail
+    const tail = new THREE.Group(); tail.position.set(0.28, h * 0.5, -0.12); tail.rotation.z = -0.4;
+    const t1 = obsMesh(new THREE.SphereGeometry(0.30, 14, 12), M.squirrelLight, 0.10, 0.22, 0); t1.scale.set(0.75, 1.12, 0.75); tail.add(t1);
+    const t2 = obsMesh(new THREE.SphereGeometry(0.22, 14, 12), M.squirrelLight, 0.17, 0.50, 0); tail.add(t2);
+    g.add(tail);
     parts.tail = tail;
   } else if (kind === 'walker') {
     w = W(30); h = W(36); // 1.2 × 1.44
-    const body = obsMesh(new THREE.CapsuleGeometry(0.32, 0.62, 6, 12), M.green, 0, h * 0.46, 0);
-    g.add(body);
-    g.add(obsMesh(new THREE.SphereGeometry(0.34, 14, 10), M.green, 0, h * 0.82, 0));
+    g.add(obsMesh(new THREE.CapsuleGeometry(0.32, 0.60, 8, 14), M.green, 0, h * 0.46, 0));
+    g.add(obsMesh(new THREE.SphereGeometry(0.35, 16, 12), M.green, 0, h * 0.82, 0));
     for (let s = -1; s <= 1; s += 2) {
-      g.add(obsMesh(new THREE.SphereGeometry(0.075, 8, 8), M.red, s * 0.13, h * 0.84, 0.3));
-      const arm = obsMesh(new THREE.BoxGeometry(0.62, 0.13, 0.13), M.greenDark, s * 0.45, h * 0.62, 0.08);
-      arm.rotation.z = s * 0.25;
-      g.add(arm);
+      g.add(obsMesh(new THREE.SphereGeometry(0.10, 12, 10), M.eyeWhite, s * 0.135, h * 0.86, 0.27));
+      g.add(obsMesh(new THREE.SphereGeometry(0.052, 10, 8), M.eyeRed, s * 0.135, h * 0.86, 0.335));
+      const arm = obsMesh(new THREE.CapsuleGeometry(0.085, 0.34, 5, 10), M.greenDark, s * 0.44, h * 0.62, 0.08);
+      arm.rotation.z = s * 0.95; g.add(arm);
+      const hand = obsMesh(new THREE.SphereGeometry(0.10, 10, 8), M.greenDark, s * 0.60, h * 0.70, 0.08);
+      g.add(hand);
+      const foot = obsMesh(new THREE.SphereGeometry(0.11, 10, 8), M.greenDark, s * 0.16, 0.08, 0.07);
+      foot.scale.set(1.0, 0.62, 1.35); g.add(foot);
     }
-    g.add(obsMesh(new THREE.BoxGeometry(0.36, 0.05, 0.05), M.black, 0, h * 0.75, 0.32));
+    const mouth = obsMesh(new THREE.SphereGeometry(0.085, 10, 8), M.black, 0, h * 0.74, 0.31);
+    mouth.scale.set(1.25, 0.55, 0.4); g.add(mouth);
   }
   return { obj: g, w, h, parts };
 }
 
-// ---------- runner rig with the user's face texture ----------
+// ---------- runner rig: chubby vinyl toy (big round head, glass face dome, pom-pom beanie, ear muffs, scarf) ----------
 function buildPlayer() {
   if (typeof runnerFaceImg !== 'undefined' && runnerFaceImg) {
     faceTex = new THREE.Texture(runnerFaceImg);
@@ -1252,153 +1827,285 @@ function buildPlayer() {
   const root = new THREE.Group();
   root.scale.setScalar(0.95);
   scene.add(root);
-
   const body = new THREE.Group();
   root.add(body);
 
-  const jacketMat = detailStd((typeof zPalette !== 'undefined' && zPalette.jacket) || '#53b5f9', { r: 0.55, normalFactor: 0.35 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: ((typeof zPalette !== 'undefined' && zPalette.accent) || '#ffdd46'), roughness: 0.45, metalness: 0.1 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xffd7b0, roughness: 0.72, metalness: 0.02 });
-  const pantsMat = detailStd(0x2f3f68, { r: 0.78, normalFactor: 0.45 });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf4f6fa, roughness: 0.6, metalness: 0.02 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: ((typeof zPalette !== 'undefined' && zPalette.hair) || '#231813'), roughness: 0.85, metalness: 0.02 });
-  const capMat = detailStd(((typeof zPalette !== 'undefined' && zPalette.cap) || '#ffd23f'), { r: 0.6, normalFactor: 0.35 });
+  // palette materials — matte/satin vinyl-toy feel (roughness 0.55–0.72)
+  const jacketCol = (typeof zPalette !== 'undefined' && zPalette.jacket) || '#53b5f9';
+  const accentCol = (typeof zPalette !== 'undefined' && zPalette.accent) || '#ffdd46';
+  const capCol = (typeof zPalette !== 'undefined' && zPalette.cap) || '#ffd23f';
+  const hairCol = (typeof zPalette !== 'undefined' && zPalette.hair) || '#231813';
+  const jacketMat = detailStd(jacketCol, { r: 0.62, normalFactor: 0.26 });
+  jacketMat.color.lerp(tmpColor.set(0x3fa4f5), 0.55); // start with the same blended runner blue as before
+  const accentMat = new THREE.MeshStandardMaterial({ color: accentCol, roughness: 0.56, metalness: 0.04 });
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff6e6, roughness: 0.66, metalness: 0.02 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xffd8b6, roughness: 0.68, metalness: 0.02 });
+  const pantsMat = detailStd(0x2f3f68, { r: 0.70, normalFactor: 0.34 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf6f8fc, roughness: 0.58, metalness: 0.02 });
+  const shoeSoleMat = new THREE.MeshStandardMaterial({ color: 0xffd166, roughness: 0.62, metalness: 0.02 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: hairCol, roughness: 0.72, metalness: 0.02 });
+  const capMat = detailStd(capCol, { r: 0.66, normalFactor: 0.28 });
+  const pomMat = new THREE.MeshStandardMaterial({ color: 0xfff6e6, roughness: 0.95, metalness: 0.0 });
   const blackMat = new THREE.MeshBasicMaterial({ color: 0x0b0b14 });
   const faceMat = new THREE.MeshBasicMaterial({
     map: faceTex || null, transparent: true, alphaTest: 0.15, side: THREE.DoubleSide,
     color: 0xffffff, toneMapped: false
   });
+  const domeMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff, transparent: true, opacity: 0.20, roughness: 0.05, metalness: 0.0,
+    clearcoat: 1.0, clearcoatRoughness: 0.03, envMapIntensity: 1.7, depthWrite: false
+  });
+  const domeHiMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.46, depthWrite: false, toneMapped: false });
+  const blushMat = new THREE.MeshBasicMaterial({ color: 0xff8fa6, transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false });
+  // ⑧ runner rim SSS (sky tint; recolored per env)
+  const jacketSss = applySubsurface(jacketMat, '#cfe9ff', 0.22);
+  const capSss = applySubsurface(capMat, '#cfe9ff', 0.18);
 
-  // torso (back view, jacket color from face palette)
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.37, 0.5, 6, 14), jacketMat);
+  // ---- chubby belly torso + hem + drawstrings + hood ----
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.47, 28, 20), jacketMat);
+  torso.scale.set(1.0, 0.95, 0.9);
   torso.position.y = 1.02;
   body.add(torso);
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.375, 0.375, 0.11, 16), accentMat);
-  belt.position.y = 0.82;
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.40, 0.075, 12, 26), accentMat);
+  belt.rotation.x = Math.PI / 2;
+  belt.position.y = 0.74;
   body.add(belt);
-  // jacket-back face emblem (small sticker, like the 2D back view)
-  const backDiscRim = new THREE.Mesh(new THREE.CircleGeometry(0.16, 24), blackMat);
-  backDiscRim.position.set(0, 1.08, 0.385);
-  body.add(backDiscRim);
-  const backDisc = new THREE.Mesh(new THREE.CircleGeometry(0.135, 24), faceMat);
-  backDisc.position.set(0, 1.08, 0.392);
-  body.add(backDisc);
+  for (let s = -1; s <= 1; s += 2) {
+    const cord = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.15, 4, 8), creamMat);
+    cord.position.set(s * 0.09, 1.13, 0.435);
+    cord.rotation.x = 0.1; cord.rotation.z = s * 0.12;
+    body.add(cord);
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), creamMat);
+    knot.position.set(s * 0.10, 1.03, 0.445);
+    body.add(knot);
+  }
+  // hood bump behind the neck
+  const hood = new THREE.Mesh(new THREE.SphereGeometry(0.34, 20, 12), jacketMat);
+  hood.scale.set(1.08, 0.55, 0.72);
+  hood.position.set(0, 1.33, -0.28);
+  body.add(hood);
+  // face badge on the belly (cream bezel + face sticker, like the 2D front emblem)
+  const badgeRim = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.032, 10, 26), creamMat);
+  badgeRim.position.set(0, 1.0, 0.445);
+  body.add(badgeRim);
+  const badgeBack = new THREE.Mesh(new THREE.CircleGeometry(0.14, 24), blackMat);
+  badgeBack.position.set(0, 1.0, 0.443);
+  body.add(badgeBack);
+  const badgeFace = new THREE.Mesh(new THREE.CircleGeometry(0.12, 24), faceMat);
+  badgeFace.position.set(0, 1.0, 0.447);
+  body.add(badgeFace);
 
-  // head group
-  const head = new THREE.Group();
-  head.position.set(0, 1.74, 0);
-  body.add(head);
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 14), skinMat);
-  head.add(skull);
-  // hair under cap
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.43, 18, 12, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.62), hairMat);
-  hair.rotation.x = 0.18;
-  head.add(hair);
-  // cap dome + brim (front, away from camera) + button
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.45, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), capMat);
-  cap.position.y = 0.02;
-  head.add(cap);
-  const brim = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.07, 0.42), capMat);
-  brim.position.set(0, 0.13, -0.46);
-  head.add(brim);
-  const capBtn = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), accentMat);
-  capBtn.position.set(0, 0.46, 0);
-  head.add(capBtn);
-  // circular face sticker facing the camera (+Z) — smaller than the cap/hair rim so the character reads as a runner
-  const headRim = new THREE.Mesh(new THREE.CircleGeometry(0.335, 28), blackMat);
-  headRim.position.set(0, -0.055, 0.402);
-  head.add(headRim);
-  const headFace = new THREE.Mesh(new THREE.CircleGeometry(0.30, 28), faceMat);
-  headFace.position.set(0, -0.055, 0.41);
-  head.add(headFace);
-
-  // arms (pivot at shoulders)
+  // ---- arms (pivot at shoulders) — puffy sleeves + mitten gloves + cuffs ----
   const arms = [];
   for (let s = -1; s <= 1; s += 2) {
     const pivot = new THREE.Group();
-    pivot.position.set(s * 0.43, 1.38, 0);
-    const armMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.42, 5, 10), jacketMat);
-    armMesh.position.y = -0.27;
-    pivot.add(armMesh);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), skinMat);
-    hand.position.y = -0.56;
-    pivot.add(hand);
+    pivot.position.set(s * 0.49, 1.26, 0);
+    pivot.rotation.z = s * 0.25;
+    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.22, 6, 14), jacketMat);
+    sleeve.position.y = -0.17;
+    pivot.add(sleeve);
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.048, 10, 18), accentMat);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.y = -0.30;
+    pivot.add(cuff);
+    const mitten = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), creamMat);
+    mitten.position.y = -0.40;
+    pivot.add(mitten);
     body.add(pivot);
     arms.push(pivot);
   }
-  // legs (pivot at hips)
+
+  // ---- legs (pivot at hips) — short chubby pants + round canvas sneakers ----
   const legs = [];
   for (let s = -1; s <= 1; s += 2) {
     const pivot = new THREE.Group();
-    pivot.position.set(s * 0.19, 0.72, 0);
-    const legMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.135, 0.4, 5, 10), pantsMat);
-    legMesh.position.y = -0.27;
+    pivot.position.set(s * 0.20, 0.66, 0);
+    const legMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.22, 6, 14), pantsMat);
+    legMesh.position.y = -0.17;
     pivot.add(legMesh);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.13, 0.4), shoeMat);
-    shoe.position.set(0, -0.57, 0.08);
+    const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.19, 18, 12), shoeMat);
+    shoe.scale.set(1.0, 0.66, 1.45);
+    shoe.position.set(0, -0.42, 0.09);
     pivot.add(shoe);
+    const sole = new THREE.Mesh(roundedBoxGeo(0.32, 0.09, 0.48, 0.05, 0.035), shoeSoleMat);
+    sole.position.set(0, -0.51, 0.09);
+    pivot.add(sole);
+    const toe = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 10), creamMat);
+    toe.scale.set(1.05, 0.7, 0.8);
+    toe.position.set(0, -0.40, 0.30);
+    pivot.add(toe);
     body.add(pivot);
     legs.push(pivot);
   }
 
+  // ---- big round head ----
+  const head = new THREE.Group();
+  head.position.set(0, 1.92, 0);
+  body.add(head);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.54, 28, 20), skinMat);
+  head.add(skull);
+  // hair tuft peeking out at the back/sides under the beanie
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.552, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.36), hairMat);
+  hair.rotation.x = 0.75;
+  hair.position.y = 0.03;
+  head.add(hair);
+  // round beanie + rolled cuff + fluffy pom-pom
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.565, 26, 16, 0, Math.PI * 2, 0, Math.PI * 0.50), capMat);
+  cap.position.y = 0.07;
+  head.add(cap);
+  const beanieCuff = new THREE.Mesh(new THREE.TorusGeometry(0.475, 0.095, 12, 30), capMat);
+  beanieCuff.rotation.x = Math.PI / 2;
+  beanieCuff.position.y = 0.075;
+  head.add(beanieCuff);
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.16, 18, 14), pomMat);
+  pom.position.y = 0.665;
+  head.add(pom);
+  const pom2 = new THREE.Mesh(new THREE.SphereGeometry(0.10, 14, 10), pomMat);
+  pom2.position.set(0.10, 0.60, 0.06);
+  head.add(pom2);
+  const capBtn = pom2; // legacy reference kept on player
+  // ear muffs (small round puffs on both sides)
+  const muffs = [];
+  for (let s = -1; s <= 1; s += 2) {
+    const muff = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), creamMat);
+    muff.scale.set(0.62, 1.0, 1.0);
+    muff.position.set(s * 0.53, -0.05, 0.02);
+    head.add(muff);
+    muffs.push(muff);
+  }
+  // ---- face: photo sticker + cream bezel + convex clear glass dome + glint + blush ----
+  const faceZ = 0.545;
+  const headRim = new THREE.Mesh(new THREE.TorusGeometry(0.345, 0.038, 12, 32), creamMat);
+  headRim.position.set(0, -0.06, faceZ);
+  head.add(headRim);
+  const headRimOuter = new THREE.Mesh(new THREE.TorusGeometry(0.392, 0.02, 8, 32), accentMat);
+  headRimOuter.position.set(0, -0.06, faceZ - 0.012);
+  head.add(headRimOuter);
+  const headFaceBack = new THREE.Mesh(new THREE.CircleGeometry(0.33, 32), blackMat);
+  headFaceBack.position.set(0, -0.06, faceZ - 0.006);
+  head.add(headFaceBack);
+  const headFace = new THREE.Mesh(new THREE.CircleGeometry(0.305, 32), faceMat);
+  headFace.position.set(0, -0.06, faceZ + 0.002);
+  head.add(headFace);
+  // convex glass dome: sphere cap radius 0.408, half-angle 54° → rim radius 0.33, bulge ~0.17
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.408, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.30), domeMat);
+  dome.rotation.x = Math.PI / 2;
+  dome.position.set(0, -0.06, faceZ - 0.408 * Math.cos(Math.PI * 0.30));
+  head.add(dome);
+  const domeHi = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 10), domeHiMat);
+  domeHi.scale.set(1.25, 0.42, 0.2);
+  domeHi.position.set(-0.15, 0.15, faceZ + 0.108);
+  domeHi.rotation.z = 0.62;
+  head.add(domeHi);
+  const domeHi2 = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), domeHiMat);
+  domeHi2.position.set(0.16, -0.11, faceZ + 0.112);
+  head.add(domeHi2);
+  const blushes = [];
+  for (let s = -1; s <= 1; s += 2) {
+    const blush = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 8), blushMat);
+    blush.scale.set(1.0, 0.62, 0.22);
+    blush.position.set(s * 0.29, -0.225, faceZ + 0.025);
+    head.add(blush);
+    blushes.push(blush);
+  }
+
+  // ---- scarf ring + flowing scarf tail (segmented, animated) ----
+  const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.088, 12, 28), accentMat);
+  scarfRing.rotation.x = Math.PI / 2;
+  scarfRing.position.y = 1.42;
+  body.add(scarfRing);
+  const scarfTail = new THREE.Group();
+  scarfTail.position.set(0.24, 1.40, 0.12);
+  const scarfSegs = [];
+  const segGeo = new THREE.CapsuleGeometry(0.068, 0.13, 5, 10);
+  let segNode = scarfTail;
+  for (let i = 0; i < 5; i++) {
+    const seg = new THREE.Group();
+    const mesh = new THREE.Mesh(segGeo, accentMat);
+    mesh.rotation.x = Math.PI / 2; // capsule axis → +Z (streams toward the camera / behind the runner)
+    mesh.position.z = 0.115;
+    seg.add(mesh);
+    segNode.add(seg);
+    scarfSegs.push(seg);
+    segNode = seg;
+    seg.position.z = i === 0 ? 0.0 : 0.165;
+  }
+  const scarfTip = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 10), creamMat);
+  scarfTip.position.z = 0.25;
+  segNode.add(scarfTip);
+  body.add(scarfTail);
+
   // shield bubble
   const shield = new THREE.Mesh(
-    new THREE.SphereGeometry(1.18, 20, 14),
+    new THREE.SphereGeometry(1.25, 22, 16),
     new THREE.MeshStandardMaterial({
       color: 0x2df0c8, emissive: 0x2df0c8, emissiveIntensity: 0.45, transparent: true, opacity: 0.24,
       roughness: 0.08, metalness: 0.2, side: THREE.DoubleSide, depthWrite: false
     })
   );
-  shield.position.y = 1.05;
+  shield.position.y = 1.08;
   shield.visible = false;
   root.add(shield);
 
   // turbo flame streak (toward camera +Z)
   const flameMat = new THREE.MeshBasicMaterial({ color: 0xffdd46, transparent: true, opacity: 0.82, depthWrite: false });
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.15, 8), flameMat);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.15, 10), flameMat);
   flame.rotation.x = Math.PI / 2;
   flame.position.set(0, 1.0, 0.75);
   flame.visible = false;
   root.add(flame);
-  const flameBlue = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.9, 8), new THREE.MeshBasicMaterial({ color: 0x53b5f9, transparent: true, opacity: 0.8, depthWrite: false }));
+  const flameBlue = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.9, 10), new THREE.MeshBasicMaterial({ color: 0x53b5f9, transparent: true, opacity: 0.8, depthWrite: false }));
   flameBlue.rotation.x = Math.PI / 2;
   flameBlue.position.set(0.22, 0.9, 0.62);
   flameBlue.visible = false;
   root.add(flameBlue);
 
-  // ground shadow blob
-  const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.62, 20),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false })
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.set(0, 0.03, 0);
+  // ④ AO grounding disc (radial alpha gradient; shrinks/fades with jump height)
+  const shadow = makeAOMesh(2.0, 0.55);
+  shadow.visible = true;
+  shadow.position.set(0, 0.032, 0);
   scene.add(shadow);
+
+  setShadowCasters(root);
+  shield.castShadow = false; flame.castShadow = false; flameBlue.castShadow = false;
+  dome.castShadow = false; domeHi.castShadow = false; domeHi2.castShadow = false;
+  headFace.castShadow = false; badgeFace.castShadow = false;
 
   player = {
     root, body, head, arms, legs, torso, belt, hair, cap, capBtn, shield, flame, flameBlue, shadow,
-    jacketMat, accentMat, capMat, hairMat, pantsMat, skinMat, faceMat, flameMat
+    jacketMat, accentMat, capMat, hairMat, pantsMat, skinMat, faceMat, flameMat,
+    creamMat, pomMat, dome, domeHi, domeHi2, pom, pom2, muffs, blushes, scarfSegs, scarfTail, scarfTip,
+    sssUniforms: [jacketSss, capSss]
   };
 }
 
 function buildZombies() {
-  const zMat = detailStd(0x5a9a46, { r: 0.8, normalFactor: 0.6 });
-  const zDark = detailStd(0x3f7a34, { r: 0.85, normalFactor: 0.6 });
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0xff3b3b, emissive: 0xff2a2a, emissiveIntensity: 0.9, roughness: 0.4 });
+  const zMat = detailStd(0x5f9f4a, { r: 0.68, normalFactor: 0.5 });
+  const zDark = detailStd(0x44803a, { r: 0.72, normalFactor: 0.5 });
+  const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0xff3b4b, emissive: 0xff2a3a, emissiveIntensity: 0.9, roughness: 0.3 });
   for (let i = 0; i < 4; i++) {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.55, 5, 10), zMat);
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.52, 7, 14), zMat);
     body.position.y = 0.72;
     g.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.30, 12, 10), zMat);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.30, 16, 12), zMat);
     head.position.y = 1.42;
     g.add(head);
     for (let s = -1; s <= 1; s += 2) {
-      g.add(obsMesh(new THREE.SphereGeometry(0.065, 8, 6), eyeMat, s * 0.1, 1.48, 0.26));
-      const arm = obsMesh(new THREE.BoxGeometry(0.55, 0.13, 0.13), zDark, s * 0.42, 1.12, 0.08);
-      g.add(arm);
-      g.add(obsMesh(new THREE.BoxGeometry(0.17, 0.55, 0.17), zDark, s * 0.15, 0.28, 0));
+      g.add(obsMesh(new THREE.SphereGeometry(0.085, 10, 8), eyeWhite, s * 0.10, 1.47, 0.24));
+      g.add(obsMesh(new THREE.SphereGeometry(0.045, 8, 6), eyeMat, s * 0.10, 1.47, 0.30));
+      const arm = obsMesh(new THREE.CapsuleGeometry(0.075, 0.40, 4, 10), zDark, s * 0.40, 1.12, 0.10);
+      arm.rotation.z = Math.PI / 2; g.add(arm);
+      g.add(obsMesh(new THREE.CapsuleGeometry(0.09, 0.42, 4, 10), zDark, s * 0.15, 0.30, 0));
     }
+    // small AO disc under each zombie
+    const zao = makeAOMesh(0.95, 0.42);
+    zao.visible = true;
+    zao.position.set(0, 0.005, 0);
+    g.add(zao);
+    setShadowCasters(g);
+    zao.castShadow = false;
     g.visible = false;
     g.scale.setScalar(0.92);
     scene.add(g);
@@ -1406,7 +2113,7 @@ function buildZombies() {
   }
 }
 
-// ---------- apply env (no object creation; swap material refs + light/fog/sky/visibility) ----------
+// ---------- apply env (no object creation; swap material refs + light/fog/sky/hdri/visibilities) ----------
 function applyEnv(env) {
   const asset = envAssets[env] || envAssets.day;
   const cfg = asset.cfg;
@@ -1415,7 +2122,9 @@ function applyEnv(env) {
   roadMesh.material = asset.roadMat;
   terrainMesh.material = asset.terrainMat;
   scene.fog = asset.fog;
-  scene.environment = asset.cube;
+  // ⑤ HDRI PMREM sky on scene.environment → true sky reflections on coins / glass / ice patches
+  scene.environment = asset.hdri;
+  if (typeof scene.environmentIntensity === 'number') scene.environmentIntensity = cfg.envIntensity;
   scene.background = new THREE.Color(cfg.sky[0]);
   renderer.toneMappingExposure = cfg.exposure;
 
@@ -1439,7 +2148,7 @@ function applyEnv(env) {
     if (clouds[i].children && clouds[i].children[0]) clouds[i].children[0].material.opacity = cfg.cloudOpacity;
   }
 
-  // lights
+  // lights + soft shadow direction
   lights.hemi.color.set(cfg.hemiSky);
   lights.hemi.groundColor.set(cfg.hemiGround);
   lights.hemi.intensity = cfg.hemiInt;
@@ -1449,11 +2158,18 @@ function applyEnv(env) {
   lights.ambient.color.set(cfg.ambient);
   lights.ambient.intensity = cfg.ambientInt;
 
+  // ⑧ subsurface light direction (world → view updated per frame) + runner rim tint
+  sssLightDirWorld.set(cfg.dirPos[0], cfg.dirPos[1], cfg.dirPos[2] + 6).normalize();
+  if (player && player.sssUniforms) {
+    for (let i = 0; i < player.sssUniforms.length; i++) player.sssUniforms[i].uSssColor.value.set(cfg.sss.color);
+  }
+
   curbMat.color.set(cfg.curb);
   railMat.color.set(cfg.rail);
   postMat.color.set(cfg.rail);
   dashMat.color.set(cfg.dash);
   lampHeadMat.color.set(cfg.lamp);
+  lampGlowMat.color.set(cfg.lamp);
 
   // env normal-scale tuning for shared detail-normal materials
   const ds = cfg.detailScale * 1.35;
@@ -1463,20 +2179,22 @@ function applyEnv(env) {
     dm.mat.normalScale.set(ns, ns);
   }
 
-  // prop counts per env
+  // prop counts per env (rounded snow-dome pine layers / smooth rocks / round lamps / capsule cacti)
   const pr = cfg.props;
-  propInst.treeTrunk.count = pr.trees; propInst.treeLower.count = pr.trees; propInst.treeUpper.count = pr.trees;
+  propInst.treeTrunk.count = pr.trees;
+  propInst.treeLower.count = pr.trees; propInst.treeMid.count = pr.trees; propInst.treeTop.count = pr.trees;
   propInst.snowLower.count = pr.snow ? pr.trees : 0;
-  propInst.snowUpper.count = pr.snow ? pr.trees : 0;
+  propInst.snowMid.count = pr.snow ? pr.trees : 0;
+  propInst.snowTop.count = pr.snow ? pr.trees : 0;
   propInst.rock.count = pr.rocks;
-  propInst.lampPole.count = pr.lamps; propInst.lampHead.count = pr.lamps;
-  propInst.cactusBody.count = pr.cacti; propInst.cactusArm.count = pr.cacti;
+  propInst.lampPole.count = pr.lamps; propInst.lampHead.count = pr.lamps; propInst.lampGlow.count = pr.lamps;
+  propInst.cactusBody.count = pr.cacti; propInst.cactusArm.count = pr.cacti; propInst.cactusArmH.count = pr.cacti; propInst.cactusFlower.count = pr.cacti;
   postInst.count = pr.posts;
-  propInst.treeTrunk.visible = pr.trees > 0; propInst.treeLower.visible = pr.trees > 0; propInst.treeUpper.visible = pr.trees > 0;
-  propInst.snowLower.visible = pr.snow; propInst.snowUpper.visible = pr.snow;
+  propInst.treeTrunk.visible = pr.trees > 0; propInst.treeLower.visible = pr.trees > 0; propInst.treeMid.visible = pr.trees > 0; propInst.treeTop.visible = pr.trees > 0;
+  propInst.snowLower.visible = pr.snow; propInst.snowMid.visible = pr.snow; propInst.snowTop.visible = pr.snow;
   propInst.rock.visible = pr.rocks > 0;
-  propInst.lampPole.visible = pr.lamps > 0; propInst.lampHead.visible = pr.lamps > 0;
-  propInst.cactusBody.visible = pr.cacti > 0; propInst.cactusArm.visible = pr.cacti > 0;
+  propInst.lampPole.visible = pr.lamps > 0; propInst.lampHead.visible = pr.lamps > 0; propInst.lampGlow.visible = pr.lamps > 0;
+  propInst.cactusBody.visible = pr.cacti > 0; propInst.cactusArm.visible = pr.cacti > 0; propInst.cactusArmH.visible = pr.cacti > 0; propInst.cactusFlower.visible = pr.cacti > 0;
 
   // reset texture scroll offsets for the newly active textures
   const oR = (roadScroll / GL_ROAD_TILE) % 1;
@@ -1494,10 +2212,10 @@ function wrapPropZ(z0, scroll) {
   return GL_PROP_MIN_Z + z;
 }
 
-function setInstance(mesh, idx, x, y, z, sx, sy, sz, ry) {
+function setInstance(mesh, idx, x, y, z, sx, sy, sz, ry, rz) {
   tmpDummy.position.set(x, y, z);
-  tmpDummy.rotation.set(0, ry || 0, 0);
-  tmpDummy.scale.set(sx || 1, sy || sx || 1, sz || sx || 1);
+  tmpDummy.rotation.set(0, ry || 0, rz || 0);
+  tmpDummy.scale.set(sx || 1, sy !== undefined ? sy : (sx || 1), sz !== undefined ? sz : (sx || 1));
   tmpDummy.updateMatrix();
   mesh.setMatrixAt(idx, tmpDummy.matrix);
 }
@@ -1505,40 +2223,50 @@ function setInstance(mesh, idx, x, y, z, sx, sy, sz, ry) {
 function updateInstancedProps() {
   const pr = ENV_CFG[currentEnv].props;
   const scroll = roadScroll;
-  // trees
+  let aoIdx = 0;
+  // snow-dome pines (3 stacked flattened puffs + round trunk + snow domes)
   for (let i = 0; i < pr.trees; i++) {
     const s = propSlots.trees[i];
     const z = wrapPropZ(s.z0, scroll);
     const sc = s.scale;
-    setInstance(propInst.treeTrunk, i, s.x, 0.6 * sc, z, sc, sc, sc, s.rot);
-    setInstance(propInst.treeLower, i, s.x, (1.2 + 0.95) * sc, z, sc, sc, sc, s.rot);
-    setInstance(propInst.treeUpper, i, s.x, (1.2 + 1.9 + 0.62) * sc, z, sc, sc, sc, s.rot + 0.4);
+    setInstance(propInst.treeTrunk, i, s.x, 0.65 * sc, z, sc, sc, sc, s.rot);
+    setInstance(propInst.treeLower, i, s.x, 1.62 * sc, z, 1.24 * sc, 0.868 * sc, 1.24 * sc, s.rot);
+    setInstance(propInst.treeMid, i, s.x, 2.36 * sc, z, 0.98 * sc, 0.706 * sc, 0.98 * sc, s.rot + 0.4);
+    setInstance(propInst.treeTop, i, s.x, 2.98 * sc, z, 0.70 * sc, 0.56 * sc, 0.70 * sc, s.rot + 0.9);
     if (pr.snow) {
-      setInstance(propInst.snowLower, i, s.x, (1.2 + 1.45) * sc, z, sc * 0.86, sc * 0.85, sc * 0.86, s.rot);
-      setInstance(propInst.snowUpper, i, s.x, (1.2 + 1.9 + 0.95) * sc, z, sc * 0.82, sc * 0.82, sc * 0.82, s.rot + 0.4);
+      setInstance(propInst.snowLower, i, s.x, 2.18 * sc, z, 0.98 * sc, 0.50 * sc, 0.98 * sc, s.rot);
+      setInstance(propInst.snowMid, i, s.x, 2.82 * sc, z, 0.98 * sc, 0.50 * sc, 0.98 * sc, s.rot + 0.4);
+      setInstance(propInst.snowTop, i, s.x, 3.36 * sc, z, 0.98 * sc, 0.52 * sc, 0.98 * sc, s.rot + 0.9);
     }
+    setInstance(propAOInst, aoIdx++, s.x, -0.018, z, 1.85 * sc, 1, 1.85 * sc, 0);
   }
-  // street lamps
+  // street lamps (rounded capsule pole + round glowing head + additive halo)
   for (let i = 0; i < pr.lamps; i++) {
     const s = propSlots.lamps[i];
     const z = wrapPropZ(s.z0, scroll);
-    setInstance(propInst.lampPole, i, s.x, 1.7, z, 1, 1, 1, 0);
-    setInstance(propInst.lampHead, i, s.x - s.side * 0.32, 3.38, z, 1, 1, 1, 0);
+    setInstance(propInst.lampPole, i, s.x, 1.58, z, 1, 1, 1, 0);
+    setInstance(propInst.lampHead, i, s.x - s.side * 0.32, 3.22, z, 1, 1, 1, 0);
+    setInstance(propInst.lampGlow, i, s.x - s.side * 0.32, 3.22, z, 1, 1, 1, 0);
+    setInstance(propAOInst, aoIdx++, s.x, -0.018, z, 0.62, 1, 0.62, 0);
   }
-  // rocks
+  // smooth pebble rocks
   for (let i = 0; i < pr.rocks; i++) {
     const s = propSlots.rocks[i];
     const z = wrapPropZ(s.z0, scroll);
     const sc = s.scale;
-    setInstance(propInst.rock, i, s.x, 0.42 * sc, z, sc * 1.15, sc * 0.82, sc, s.rot);
+    setInstance(propInst.rock, i, s.x, 0.52 * sc, z, sc * 1.12, sc * 0.82, sc, s.rot);
+    setInstance(propAOInst, aoIdx++, s.x, -0.018, z, 1.5 * sc, 1, 1.35 * sc, 0);
   }
-  // cacti
+  // capsule cacti with rounded side arms + pink flower
   for (let i = 0; i < pr.cacti; i++) {
     const s = propSlots.cacti[i];
     const z = wrapPropZ(s.z0, scroll);
     const sc = s.scale;
     setInstance(propInst.cactusBody, i, s.x, 1.2 * sc, z, sc, sc, sc, s.rot);
-    setInstance(propInst.cactusArm, i, s.x - s.side * 0.38 * sc, 1.45 * sc, z, sc, sc, sc, 0);
+    setInstance(propInst.cactusArm, i, s.x - s.side * 0.42 * sc, 1.55 * sc, z, sc, sc, sc, 0);
+    setInstance(propInst.cactusArmH, i, s.x - s.side * 0.29 * sc, 1.36 * sc, z, sc, sc, sc, 0, Math.PI / 2);
+    setInstance(propInst.cactusFlower, i, s.x, 2.52 * sc, z, sc, sc, sc, 0);
+    setInstance(propAOInst, aoIdx++, s.x, -0.018, z, 0.95 * sc, 1, 0.95 * sc, 0);
   }
   // neon posts both sides
   const postsN = pr.posts;
@@ -1560,12 +2288,16 @@ function updateInstancedProps() {
       setInstance(dashInst, di++, x, 0.035, z, 1, 1, 1, 0);
     }
   }
+  propAOInst.count = aoIdx;
+  propAOInst.visible = aoIdx > 0;
 
   // flag instance matrix uploads
   const instList = [
-    propInst.treeTrunk, propInst.treeLower, propInst.treeUpper, propInst.snowLower, propInst.snowUpper,
-    propInst.rock, propInst.lampPole, propInst.lampHead, propInst.cactusBody, propInst.cactusArm,
-    postInst, dashInst
+    propInst.treeTrunk, propInst.treeLower, propInst.treeMid, propInst.treeTop,
+    propInst.snowLower, propInst.snowMid, propInst.snowTop,
+    propInst.rock, propInst.lampPole, propInst.lampHead, propInst.lampGlow,
+    propInst.cactusBody, propInst.cactusArm, propInst.cactusArmH, propInst.cactusFlower,
+    postInst, dashInst, propAOInst
   ];
   for (let i = 0; i < instList.length; i++) {
     if (instList[i].visible) instList[i].instanceMatrix.needsUpdate = true;
@@ -1582,27 +2314,53 @@ function updatePlayer(t, now) {
   const airborne = rY > 1;
   const x = (lanePos - 1) * GL_LANE_W;
   const baseY = rY * GL_Y;
-  const runBob = (playing && !airborne) ? Math.abs(Math.sin(bob)) * 0.07 : 0;
+  const runBob = (playing && !airborne) ? Math.abs(Math.sin(bob)) * 0.085 : 0;
 
   player.root.position.set(x, baseY + runBob, 0);
   const tilt = clamp(-((g.lane || 1) - lanePos) * 0.34, -0.34, 0.34);
   player.root.rotation.set(airborne ? clamp(rVy / 2600, -0.16, 0.12) : -0.04, 0, tilt);
 
-  // limb swing
+  // squishy vinyl-toy squash & stretch (stretches on the way up, squashes on the way down)
+  const sq = airborne ? (1 + clamp(rVy / 5600, -0.09, 0.09)) : (1 + Math.sin(bob * 2) * 0.028);
+  const inv = 1 / Math.sqrt(sq);
+  player.body.scale.set(inv, sq, inv);
+
+  // limb swing (more bouncy & cute)
   const stride = airborne ? 0 : Math.sin(bob);
   if (airborne) {
-    player.legs[0].rotation.x = -0.55;
-    player.legs[1].rotation.x = 0.45;
-    player.arms[0].rotation.x = -1.15;
-    player.arms[1].rotation.x = -1.15;
+    player.legs[0].rotation.x = -0.62;
+    player.legs[1].rotation.x = 0.52;
+    player.arms[0].rotation.x = -1.9;
+    player.arms[1].rotation.x = -1.35;
+    player.arms[0].rotation.z = 0.55;
+    player.arms[1].rotation.z = -0.55;
   } else {
-    player.legs[0].rotation.x = stride * 0.78;
-    player.legs[1].rotation.x = -stride * 0.78;
-    player.arms[0].rotation.x = -stride * 0.85;
-    player.arms[1].rotation.x = stride * 0.85;
+    const sway = stride * 0.92;
+    player.legs[0].rotation.x = sway;
+    player.legs[1].rotation.x = -sway;
+    player.arms[0].rotation.x = -stride * 1.0;
+    player.arms[1].rotation.x = stride * 1.0;
+    player.arms[0].rotation.z = 0.25 + Math.abs(stride) * 0.14;
+    player.arms[1].rotation.z = -(0.25 + Math.abs(stride) * 0.14);
   }
-  player.head.rotation.z = tilt * 0.35;
-  player.head.rotation.x = airborne ? 0.08 : Math.sin(bob * 2) * 0.03;
+  // head bob + tilt, pom-pom jiggle
+  player.head.rotation.z = tilt * 0.35 + Math.sin(bob) * 0.04;
+  player.head.rotation.x = airborne ? 0.08 : Math.sin(bob * 2) * 0.035;
+  player.head.position.y = 1.92 + (airborne ? 0 : Math.abs(Math.sin(bob * 2)) * 0.025);
+  const pomSq = 1 + Math.sin(bob * 2 + 0.8) * 0.07;
+  player.pom.scale.set(1 / Math.sqrt(pomSq), pomSq, 1 / Math.sqrt(pomSq));
+
+  // flowing scarf tail wave (streams +Z toward camera, whips faster in the air / turbo)
+  const boostOn = !!g.turboActive || ((typeof boostTimer === 'number') && boostTimer > 0);
+  const waveSpeed = boostOn ? 13 : (airborne ? 9.5 : 7);
+  const waveAmp = boostOn ? 0.32 : (airborne ? 0.28 : 0.20);
+  player.scarfTail.rotation.x = -0.24 + Math.sin(t * waveSpeed * 0.5) * 0.10;
+  player.scarfTail.rotation.y = 0.42 + Math.sin(t * 2.4) * 0.18;
+  for (let i = 0; i < player.scarfSegs.length; i++) {
+    const seg = player.scarfSegs[i];
+    seg.rotation.x = 0.14 + Math.sin(t * waveSpeed - i * 0.9) * waveAmp;
+    seg.rotation.y = -0.16 + Math.sin(t * waveSpeed * 0.7 - i * 1.1) * waveAmp * 0.8;
+  }
 
   // palette sync (face upload changes zPalette colors); jacket is blended toward the runner blue so the
   // sticker silhouette stays readable against snow/ice/sand backgrounds.
@@ -1616,10 +2374,11 @@ function updatePlayer(t, now) {
     if (lastPalette.hair !== zPalette.hair) { lastPalette.hair = zPalette.hair; player.hairMat.color.set(zPalette.hair); }
   }
 
-  // shadow (stays on the ground, shrinks with jump height)
-  const shScale = clamp(1 - rY / 420, 0.42, 1);
-  player.shadow.position.set(x, 0.03, 0);
-  player.shadow.scale.set(shScale, shScale, shScale);
+  // ④ AO grounding disc (stays on the ground, shrinks & fades with jump height)
+  const shScale = clamp(1 - rY / 520, 0.40, 1);
+  player.shadow.position.set(x, 0.032, 0);
+  player.shadow.scale.set(2.0 * shScale, 1, 2.0 * shScale);
+  player.shadow.material.opacity = 0.55 * (0.35 + 0.65 * shScale);
 
   // shield / turbo flame
   player.shield.visible = !!g.shieldActive;
@@ -1627,17 +2386,16 @@ function updatePlayer(t, now) {
     const ps = 1 + Math.sin(t * 6) * 0.03;
     player.shield.scale.set(ps, ps, ps);
   }
-  const boosting = !!g.turboActive || ((typeof boostTimer === 'number') && boostTimer > 0);
-  player.flame.visible = boosting;
-  player.flameBlue.visible = boosting;
-  if (boosting) {
+  player.flame.visible = boostOn;
+  player.flameBlue.visible = boostOn;
+  if (boostOn) {
     const fs = 0.9 + Math.sin(t * 26) * 0.16;
     player.flame.scale.set(1, fs, 1);
     player.flameBlue.scale.set(1, 0.85 + Math.sin(t * 31 + 1) * 0.14, 1);
   }
   // invulnerability blink (matches 2D alpha blink)
-  const inv = (typeof invulnTimer === 'number') ? invulnTimer : 0;
-  if (inv > 0 && !boosting && playing) {
+  const invT = (typeof invulnTimer === 'number') ? invulnTimer : 0;
+  if (invT > 0 && !boostOn && playing) {
     player.body.visible = (Math.sin(t * 22) > -0.35);
   } else {
     player.body.visible = true;
@@ -1645,12 +2403,16 @@ function updatePlayer(t, now) {
 }
 
 function updateEntities(t, now) {
-  // hide previously visible pool meshes
-  for (let i = 0; i < lastVisiblePool.length; i++) lastVisiblePool[i].visible = false;
+  // hide previously visible pool meshes (+ their AO discs)
+  for (let i = 0; i < lastVisiblePool.length; i++) {
+    const o = lastVisiblePool[i];
+    o.visible = false;
+    const ao = o.userData.ao;
+    if (ao) ao.visible = false;
+  }
   lastVisiblePool.length = 0;
   if (typeof entities === 'undefined' || !entities) return;
 
-  const usedCoin = 0, usedStar = 0;
   const counters = { coin: 0, star: 0 };
   const puCounters = {};
   const obsCounters = {};
@@ -1689,18 +2451,36 @@ function updateEntities(t, now) {
     const wz = zPlane - ent.z;
     const baseY = (ent.y || 0) * GL_Y;
 
+    // ④ grounding AO disc (shrinks + fades when the entity is lifted off the ground)
+    const ao = item.ao || obj.userData.ao;
+    if (ao) {
+      const hFade = clamp(1 - baseY / 2.6, 0.35, 1);
+      const aoBase = (ent.type === 'obs') ? Math.max(item.designW, item.designH * 0.8) * 0.72 : item.designW * 0.58;
+      const s = aoBase * hFade;
+      ao.visible = true;
+      ao.position.set(wx, 0.034, wz);
+      ao.scale.set(s, 1, s);
+      ao.material.opacity = (ent.type === 'obs' ? 0.46 : 0.42) * (0.35 + 0.65 * hFade);
+    }
+
     if (ent.type === 'coin') {
-      obj.position.set(wx, baseY + 0.5 + Math.sin(t * 4 + ent.z * 0.5) * 0.05, wz);
+      obj.position.set(wx, baseY + 0.55 + Math.sin(t * 4 + ent.z * 0.5) * 0.05, wz);
       obj.rotation.y = t * 5.2 + ent.z * 0.35;
+      obj.rotation.z = Math.sin(t * 2.2 + ent.z) * 0.08;
     } else if (ent.type === 'star') {
-      obj.position.set(wx, baseY + 0.55 + Math.sin(t * 4 + ent.z) * 0.08, wz);
+      obj.position.set(wx, baseY + 0.62 + Math.sin(t * 4 + ent.z) * 0.08, wz);
       obj.rotation.y = t * 2.6 + ent.z * 0.2;
-      obj.rotation.z = Math.sin(t * 3 + ent.z) * 0.15;
+      obj.rotation.z = Math.sin(t * 3 + ent.z) * 0.16;
     } else if (ent.type === 'powerup') {
-      obj.position.set(wx, baseY + 0.66 + Math.sin(t * 4 + ent.z) * 0.09, wz);
-      obj.rotation.y = t * 2.2 + ent.z * 0.2;
+      obj.position.set(wx, baseY + 0.70 + Math.sin(t * 4 + ent.z) * 0.09, wz);
+      obj.rotation.y = t * 1.6 + ent.z * 0.2;
       const ring = obj.userData.ring;
       if (ring) ring.rotation.z = t * 2.4;
+      const icon = obj.userData.icon;
+      if (icon) {
+        icon.position.y = Math.sin(t * 3 + ent.z) * 0.04;
+        icon.rotation.y = Math.sin(t * 1.7 + ent.z) * 0.5;
+      }
     } else if (ent.type === 'obs') {
       obj.position.set(wx, baseY, wz);
       const parts = item.parts;
@@ -1779,6 +2559,11 @@ function updateScene(now) {
   camera.position.set(camFollow, 4.8, 10.5 - dolly);
   camera.lookAt(camFollow * 0.45, 1.05, -8);
   skyMesh.position.set(camera.position.x, 0, -10);
+
+  // ⑧ update view-space subsurface light direction for all SSS materials
+  camera.updateMatrixWorld(true);
+  tmpVecA.copy(sssLightDirWorld).transformDirection(camera.matrixWorldInverse);
+  for (let i = 0; i < sssMats.length; i++) sssMats[i].u.uSssDirView.value.copy(tmpVecA);
 
   // sun halo pulse + cloud drift
   if (sunHalo.visible) {
