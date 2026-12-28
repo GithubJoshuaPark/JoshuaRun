@@ -1,12 +1,12 @@
 # 🏃 JOSHUA RUN
 
-> **Zero-Dependency Mobile-First Endless Runner Web Game (v4.0 + Phase 1 Three.js WebGL)**
-> 얼굴 커스터마이징, 오브젝트 풀링(고정 322노드·플레이 중 신규 DOM 0건), 좀비 추격, 파워업 6종, 이어하기, 그리고 5레벨마다 2D ↔ 3D Z축 레이싱으로 시점이 바뀌는 엔드리스 러너입니다. Phase 1에서 3D Z런을 **Three.js WebGL PBR**(프로시저럴 노이즈·노멀 맵·러프니스 맵)로 렌더링하며, WebGL을 못 쓰면 기존 Canvas 2D로 자동 폴백합니다.
+> **Zero-Dependency Mobile-First Endless Runner Web Game (v4.0 + Phase 1+2 Three.js WebGL)**
+> 얼굴 커스터마이징, 오브젝트 풀링(고정 322노드·플레이 중 신규 DOM 0건), 좀비 추격, 파워업 6종, 이어하기, 그리고 5레벨마다 2D ↔ 3D Z축 레이싱으로 시점이 바뀌는 엔드리스 러너입니다. Phase 1에서 3D Z런을 **Three.js WebGL PBR**(프로시저럴 노이즈·노멀 맵·러프니스 맵)로, Phase 2에서 **동글동글 큐트 비닐 토이 3D**(러너·코인·별·파워업·장애물·소나무)와 **AO · HDRI 환경맵 · 소프트 섀도우 · 눈 SSS**로 리모델링했습니다. WebGL을 못 쓰면 기존 Canvas 2D로 자동 폴백합니다.
 
 - **라이브**: https://githubjoshuapark.github.io/JoshuaRun/
 - **저장소**: https://github.com/GithubJoshuaPark/JoshuaRun
 - **라이선스**: MIT (`LICENSE`)
-- **스택**: 정적 HTML + CSS + Vanilla JS 6모듈 (`index.html` + `css/joshua-run.css` + `js/jr-*.js`) + Phase 1 Three.js 로컬 ES 모듈 (`js/jr-zrun-three.js`, `js/vendor/three.module.min.js` + `three.core.min.js` r185.0 · CDN 0), Web Audio 합성음, Canvas 2D + WebGL2. 프레임워크·번들러·빌드·외부 오디오 파일 0
+- **스택**: 정적 HTML + CSS + Vanilla JS 6모듈 (`index.html` + `css/joshua-run.css` + `js/jr-*.js`) + Phase 1+2 Three.js 로컬 ES 모듈 (`js/jr-zrun-three.js`, `js/vendor/three.module.min.js` + `three.core.min.js` r185.0 · CDN 0), Web Audio 합성음, Canvas 2D + WebGL2. 프레임워크·번들러·빌드·외부 오디오 파일 0
 
 > 현재 구조·상수·DOM·저장소 키의 정본은 [`AGENTS.md`](AGENTS.md)입니다. 이 README는 개요이며, 아래 "1.0 시점 아카이브"보다 `AGENTS.md`가 우선합니다.
 
@@ -17,7 +17,15 @@
 - **시작 화면**: 얼굴(사진 업로드/되돌리기) · 러너 이름 · 목표 레벨(`3 / 5 / 10 / 15 / 20 / 끝없이`) · 배경(월페이퍼) · 이어하기 · 시작.
 - **핵심 루프**: 카운트다운(3·2·1·RUN) → 좌우 이동·점프·더블 점프·빠른 낙하 → 장애물 회피·코인/별 수집·콤보·터보 → 레벨마다(15초) 장애물 해금·환경 변화.
 - **2D ↔ 3D Z축 레이싱**: 목표 레벨이 10 이상 또는 끝없이일 때, 레벨 6~10은 3D Z축 레이싱(`#zrun-gl-canvas` WebGL / 폴백 `#zrun-canvas`, 레인 3개, 좌/점프/우 버튼), 11~15는 다시 2D, 16~20은 3D … 5레벨 주기로 시점이 바뀝니다.
-- **Phase 1 · Three.js WebGL 코어(①②③)**: ① 타일링 fBM 프로시저럴 노이즈로 환경별(눈/설원, 얼음/빙판, 도로/아스팔트, 사막) 알베도·높이 텍스처를 실시간 생성, ② 3레인 바퀴 자국(6 grooves) 높이를 Sobel 변환한 `normalMap`, ③ 동일 UV `roughnessMap`(얼음 0.08~0.20 · 눈 0.72~0.92 · 바퀴 자국/도로 0.85~0.96). 3레인 원근 도로·소나무/가로등/바위/선인장 프롭·사용자 얼굴 텍스처 러너·장애물 9종 3D 메시·금속 코인(`metalness 0.85`, `roughness 0.25`)·별·파워업·헤미스피어/디렉셔널 조명. WebGL 초기화 실패·`webglcontextlost`·예외 시 자동으로 Canvas 2D로 폴백(검은 화면 0).
+- **Phase 1 · Three.js WebGL 코어(①②③)**: ① 타일링 fBM 프로시저럴 노이즈로 환경별(눈/설원, 얼음/빙판, 도로/아스팔트, 사막) 알베도·높이 텍스처를 실시간 생성, ② 3레인 바퀴 자국(6 grooves) 높이를 Sobel 변환한 `normalMap`, ③ 동일 UV `roughnessMap`(얼음 0.08~0.20 · 눈 0.72~0.92 · 바퀴 자국/도로 0.85~0.96). 3레인 원근 도로·사용자 얼굴 텍스처 러너·장애물 9종 3D 메시·헤미스피어/디렉셔널 조명. WebGL 초기화 실패·`webglcontextlost`·예외 시 자동으로 Canvas 2D로 폴백(검은 화면 0).
+- **Phase 2 · 큐트 3D 리모델링 + ④AO ⑤HDRI ⑥소프트섀도우 ⑧눈 SSS**:
+  - **러너**: 큰 둥근 머리 + 크림 베젤 림 + 얼굴 사진(`joshua-face.webp`) + 볼록 투명 유리 돔 하이라이트 + 볼터치, 둥근 비니 + 방울(pom-pom) + ear muff, 통통한 몸통/팔/다리 + 둥근 캔버스 스니커즈, 출렁이는 5분절 스카프 꼬리, 스쿼시&스트레치 달리기. 의상 roughness 0.56~0.70.
+  - **토큰**: 베벨 골드 코인(`metalness 0.88`, `roughness 0.18` · 토러스 림 + 볼록 돔 + 엠보싱 별 + 글린트), 둥글게 부푼 5각 쿠션 별 + 골드 발광 림, 파워업 6종 = 글로시 유리 구슬(`MeshPhysicalMaterial` clearcoat 1 · roughness 0.08) 속 3D 아이콘.
+  - **장애물 9종·프롭**: 콘·상자/큰 상자·장벽·폭탄·드론·새·다람쥐·워커 모두 둥근 캡슐/베벨 메시, 소나무는 3단 부푼 구형 수관 + 눈 뭉치 돔, 바위는 매끄러운 조약돌, 가로등·선인장 라운딩.
+  - **④ AO**: 방사형 알파 그라디언트 접지 원반(러너·엔티티 102·프롭 인스턴스·좀비), 점프 높이에 따라 축소·페이드 + 도로 가장자리/바퀴 자국 AO.
+  - **⑤ HDRI**: `PMREMGenerator` 절차적 Equirectangular 환경맵(설원/노을/은하수/파란 하늘)을 환경별 생성해 `scene.environment`에 적용 — 코인·유리 구슬·얼음 패치가 하늘을 반사.
+  - **⑥ 소프트 섀도우**: `PCFSoftShadowMap` 요청(three r185는 `PCFShadowMap`+radius로 대체), `DirectionalLight` 그림자 맵 1024×1024 · `radius 4`, 러너·장애물·소나무·토큰 `castShadow`, 도로·지형 `receiveShadow`.
+  - **⑧ 눈 SSS**: `onBeforeCompile` wrap-diffuse + rim subsurface tint(설원 `#cfe9ff` · 노을 `#ffe0c4`)를 눈 지형·소나무 눈 덮개·러너 림에 적용.
 - **3D 바로 보기**: `?view=z3d` (예: `?view=z3d&env=snow` · `ice` · `night` · `sunset` · `desert` · `day`)로 접속하면 레벨 6 3D Z런을 바로 시작합니다(일반 흐름의 레벨 6 전환에는 영향 없음).
 - **좀비 추격(3.0)**: 뒤따르는 좀비 4마리(`zombieDistance`), 앞을 막는 워커 장애물(밟기 +350), 하트 3, 게임오버 부활 1회.
 - **파워업 6종**: 🧲 magnet · 🛡️ shield · ⚡ boost · ❄️ freeze · 💣 bomb · 💖 heart.
@@ -57,7 +65,7 @@ JoshuaRun/
 │   ├── jr-zrun-weather.js      # 4.0 2D↔3D Z축 레이싱 · 환경/날씨 파티클 · 3D는 JoshuaRunGL.renderFrame() 호출 · ?view=z3d 미리보기
 │   ├── jr-engine.js            # 물리 · 322노드 풀 · 좀비 · 게임 라이프사이클 · 자동 저장
 │   ├── jr-boot.js              # EVENT WIRING + BOOT(+ startZ3dPreview)
-│   ├── jr-zrun-three.js        # Phase 1 ES 모듈: window.JoshuaRunGL · Three.js WebGL 씬 · ①②③ PBR 텍스처 · 자동 폴백
+│   ├── jr-zrun-three.js        # Phase 1+2 ES 모듈: window.JoshuaRunGL · Three.js WebGL 씬 · ①②③ PBR · 큐트 토이 · ④AO ⑤HDRI ⑥소프트섀도우 ⑧눈SSS · 자동 폴백
 │   └── vendor/
 │       ├── three.module.min.js # three r185.0 (365,552 B)
 │       ├── three.core.min.js   # three r185.0 (385,390 B)
@@ -76,5 +84,6 @@ JoshuaRun/
 
 - 390×844 Playwright: 시작→카운트다운→플레이→일시정지 흐름, 콘솔 에러 0, 가로 넘침 0px, **플레이 중 `createElement` 0건**, 풀 노드 ≥ 322.
 - Phase 1 추가: `?view=z3d&env=snow`에서 `JoshuaRunGL.isActive()===true` · `#zrun-gl-canvas` 표시 · map/normalMap/roughnessMap 로드 · 러프니스 범위(0.08~0.20 / 0.72~0.92 / 0.85~0.96) · 3레인 좌/우/점프 · 텍스처 RepeatWrapping 스크롤 · 강제 WebGL 비활성 및 컨텍스트 손실 시 `#zrun-canvas` 자동 폴백 · 기본 2D 흐름 회귀 0 · 일반 레벨 6 전환 WebGL 활성.
+- Phase 2 추가(`390×844` SwiftShader WebGL, 50/50 PASS): `?view=z3d&env=snow`·`env=sunset`에서 `version='phase2-1.0'` · PMREM HDRI 4환경(`scene.environment`·`environmentIntensity` day .75/night 1.05/desert .85/winter .95) · ⑤ AO(텍스처 128·엔티티 원반 102·프롭 인스턴스 80) · SSS 7재질(`#cfe9ff` 0.26 winter / `#ffe0c4` 0.20 desert) · 소프트 섀도(`PCFSoftShadowMap` 요청 → r185 `PCFShadowMap`, 1024², radius 4, 캐스터 612, 리시버 도로·지형) · 코인 `metalness 0.88`/`roughness 0.18`·4파트 · 별 bevel 0.15/0.17/5 · 파워업 `MeshPhysicalMaterial` clearcoat 1/roughness 0.08/6아이콘 · 러너 의상 roughness 0.56~0.70 · 풀 엔티티 102/메시 659 · 플레이 중 `createElement` 0 · 콘솔/페이지 에러 0 · 일반 레벨 6 전환 WebGL 활성 · 2D 모드 회귀 0 · 가로 844×390 넘침 0px. (r185 `PCFSoftShadowMap` 폐기 예고 경고 1회는 정상)
 - 가로 844×390에서 시작·플레이·일시정지 화면이 잘리지 않는지 확인.
 - 절차: `.agents/skills/verify-mobile-390/SKILL.md`, 튜닝·풀링 규칙: `.agents/skills/game-tuning-and-pooling/SKILL.md`.
