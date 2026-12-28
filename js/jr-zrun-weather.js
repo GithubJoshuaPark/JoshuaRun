@@ -402,6 +402,36 @@ function refreshZPalette() {
   else runnerFaceImg.addEventListener('load', sample, { once: true });
 }
 
+// ---------- Phase 5 — side3d-1.0: 좌>>우 횡스크롤(2D) 모드 3D 렌더 브리지 (jr-zrun-three.js 모듈이 실제 렌더) ----------
+// WebGL 불가·실패·컨텍스트 상실 시 false → 기존 flat DOM 2D가 그대로 보인다(배경 사진 + 지면 + 스티커 러너).
+let side3dIdleRaf = null;
+function renderSide3d(now) {
+  const jrGL = (typeof window !== 'undefined') ? window.JoshuaRunGL : null;
+  if (jrGL && typeof jrGL.isAvailable === 'function' && jrGL.isAvailable() && typeof jrGL.renderSide === 'function') {
+    return jrGL.renderSide((typeof now === 'number' && now > 0) ? now : performance.now());
+  }
+  return false;
+}
+function stopSide3dIdle() {
+  if (side3dIdleRaf) { cancelAnimationFrame(side3dIdleRaf); side3dIdleRaf = null; }
+}
+function startSide3dIdle() {
+  stopSide3dIdle();
+  const tick = () => {
+    side3dIdleRaf = null;
+    if (GameState.screen !== 'countdown') return; // playing → gameLoop(renderSide3d), 그 외 화면은 1프레임 갱신
+    renderSide3d(performance.now());
+    side3dIdleRaf = requestAnimationFrame(tick);
+  };
+  renderSide3d(performance.now());
+  side3dIdleRaf = requestAnimationFrame(tick);
+}
+function onScreenChangeSide3d(name) {
+  if (name === 'countdown') startSide3dIdle();
+  else if (name === 'playing' || name === 'start') stopSide3dIdle();
+  else if (name === 'paused' || name === 'gameover' || name === 'success') { stopSide3dIdle(); renderSide3d(performance.now()); }
+}
+
 // ---------- Z-axis projection helpers ----------
 function zHorizonY() { return (stageMetrics.h || 844) * 0.32; }
 function zBaseY() {
