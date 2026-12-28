@@ -41,6 +41,12 @@
   <script defer src="js/jr-zrun-weather.js"></script>
   <script defer src="js/jr-engine.js"></script>
   <script defer src="js/jr-boot.js"></script>
+
+  <!-- Phase 1: Three.js WebGL core (local vendor module, no CDN) — classic <script defer> order above is unchanged -->
+  <script type="importmap">
+    { "imports": { "three": "./js/vendor/three.module.min.js" } }
+  </script>
+  <script type="module" src="js/jr-zrun-three.js"></script>
 </head>
 <body>
   <div id="app">
@@ -185,6 +191,7 @@
       <div class="stage" id="stage">
         <!-- 4.0: 3D Z-axis perspective racing canvas + dynamic weather particle canvas (no DOM creation during play) -->
         <canvas id="zrun-canvas" aria-hidden="true"></canvas>
+        <canvas id="zrun-gl-canvas" aria-hidden="true"></canvas>
         <canvas id="weather-canvas" aria-hidden="true"></canvas>
         <div class="ground-fill">
           <div class="ground-stripes" id="ground-stripes"></div>

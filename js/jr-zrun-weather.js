@@ -226,6 +226,50 @@ function weatherForLevel(level) {
   return WEATHER_CYCLE[(Math.max(1, Math.floor(level || 1)) - 1) % WEATHER_CYCLE.length];
 }
 
+// ---------- Phase 1 preview: ?view=z3d[&env=snow|ice|night|sunset|desert|day] (QA / review shortcut; normal flow untouched) ----------
+let z3dPreviewActive = false;
+let z3dPreviewPrevTarget = 3;
+function parseZ3dPreviewQuery() {
+  try {
+    const qs = new URLSearchParams(window.location.search);
+    if ((qs.get('view') || '').toLowerCase() !== 'z3d') return null;
+    const raw = (qs.get('env') || 'snow').toLowerCase();
+    const envAlias = {
+      snow: 'winter', winter: 'winter', ice: 'night', night: 'night',
+      sunset: 'desert', desert: 'desert', day: 'day', grass: 'day'
+    };
+    const weatherAlias = {
+      snow: 'snow', winter: 'snow', ice: 'clear', night: 'rain',
+      sunset: 'clear', desert: 'clear', day: 'clear', grass: 'clear'
+    };
+    const env = envAlias[raw] || 'winter';
+    let weather = weatherAlias[raw] || 'clear';
+    const qw = (qs.get('weather') || '').toLowerCase();
+    if (WEATHER_CYCLE.includes(qw)) weather = qw;
+    return { env, weather, rawEnv: raw };
+  } catch (e) {
+    return null;
+  }
+}
+function startZ3dPreview() {
+  const p = parseZ3dPreviewQuery();
+  if (!p) return;
+  z3dPreviewPrevTarget = GameState.targetLevel;
+  z3dPreviewActive = true;
+  GameState.targetLevel = 'endless';
+  startRun(true); // quick 'GO!' (0.5s) → playing; bypasses wallpaper prompt
+  // Jump straight to the 3D Z-Run band (levels 6~10) with the requested preview environment
+  GameState.level = 6;
+  GameState.elapsedActive = 76.5; // safe margin inside level 6 (75~90) against the first rAF timestamp delta
+  setBiome(6);
+  updateStageWallpaper(6, true);
+  applyEnvWeather(p.env, p.weather);
+  applyViewMode('z3d', { clear: true, resetTimers: true });
+  updateHudLevel();
+  updateHudScore();
+  renderZ3d(performance.now());
+}
+
 function applyEnvWeather(env, weather) {
   const validEnv = ENV_CYCLE.includes(env) ? env : 'day';
   const validW = WEATHER_CYCLE.includes(weather) ? weather : 'clear';
@@ -1334,6 +1378,12 @@ function zDrawPlayer(ctx, pal, now, hY, bY, cx, spacing, zoom) {
 }
 
 function renderZ3d(now) {
+  // Phase 1 — Three.js WebGL path. Falls through to the Canvas 2D renderer below when WebGL is unavailable,
+  // the context is lost, or a frame throws (automatic fallback → zero black screen).
+  const jrGL = (typeof window !== 'undefined') ? window.JoshuaRunGL : null;
+  if (jrGL && typeof jrGL.isAvailable === 'function' && jrGL.isAvailable() && typeof jrGL.renderFrame === 'function') {
+    if (jrGL.renderFrame(now)) return;
+  }
   if (!zrunCtx || !zrunCanvas) return;
   const w = stageMetrics.w || 390;
   const h = stageMetrics.h || 844;
