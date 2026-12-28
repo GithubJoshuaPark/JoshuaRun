@@ -1,4 +1,4 @@
-// ===== Joshua Run · jr-zrun-three.js — Phase 2: cute vinyl-toy 3D remodelling + AO / HDRI / soft shadow / snow SSS =====
+// ===== Joshua Run · jr-zrun-three.js — Phase 3: planar reflection · ambient 3D particles · volumetric light shafts =====
 // ES module (loaded with <script type="module"> after the 6 classic scripts). Provides window.JoshuaRunGL:
 //   isAvailable() / isActive() / renderFrame(now) / getInfo() / simulateContextLoss() / forceFallback(reason)
 // Phase 1 scope: ① procedural noise albedo/height (tileable fBM, offscreen canvas) · ② Sobel normal maps with
@@ -7,11 +7,15 @@
 // coins · puffy cushion stars · glass-marble powerups · rounded obstacle 9 kinds · snow-dome pines / smooth pebbles -
 // ④ AO grounding discs (radial alpha canvas + road edge/rut AO) · ⑤ PMREM procedural HDRI environment per env -
 // ⑥ PCFSoftShadowMap soft shadows (1024² · radius 4) · ⑧ snow subsurface scattering (wrap + rim tint).
+// Phase 3 scope: ⑦ planar road reflection (mirrorCamera across y=0 → 256² WebGLRenderTarget · Fresnel + roughness-inverse
+// ice mask overlay) · ⑨ environment 3D particle pools (snowfall / golden sand dust / fireflies / pollen, 220–300 reused) +
+// 48-particle footstep & landing splash · ⑩ volumetric god-ray shafts (6 additive ShaderMaterial beams, env colours) +
+// night street-lamp halo cones. All textures/buffers/render targets are created once at boot (0 DOM creation during play).
 // The existing 2D Canvas Z-run renderer stays intact and is the automatic fallback (zero black screen).
 
 import * as THREE from 'three';
 
-const JR_GL_VERSION = 'phase2-1.0';
+const JR_GL_VERSION = 'phase3-1.0';
 
 // ---------- world mapping (read-only view over the classic global game state) ----------
 const GL_ROAD_W = 5.0;
@@ -592,6 +596,26 @@ let lastVisiblePool = [];
 let faceTex = null;
 let lastPalette = { jacket: '', accent: '', cap: '', hair: '' };
 
+// Phase 3 state — ⑦ planar reflection · ⑨ ambient/splash particles · ⑩ volumetric light shafts
+let atmosphereReady = false;
+let reflRT = null, reflOverlay = null, reflMat = null, mirrorCam = null;
+let reflEnabled = false, reflFailed = false, reflRenderedCount = 0, reflFrame = 0;
+let reflBias = null, reflTexMat = null, reflProjView = null;
+let particleSpriteTex = null;
+let ambientPts = null, ambientMat = null, ambientGeo = null;
+let ambient = null;
+let ambientPos = null, ambientSize = null, ambientAlpha = null, ambientPhase = null, ambientVel = null, ambientSway = null;
+let splashPts = null, splashMat = null, splashGeo = null;
+let splash = null;
+let splashPos = null, splashSizeArr = null, splashAlphaArr = null, splashPhase = null;
+let splashVel = null, splashLife = null, splashMaxLife = null, splashSize0 = null;
+let particlePxPerUnit = 1404;
+let atmLastNow = 0;
+let volGroup = null, volShafts = [], lampCones = [];
+let volEnabled = false;
+let volShared = null, lampConeShared = null;
+let shaftDir = null, shaftCam = null, shaftBottom = null, shaftTop = null, shaftMid = null, shaftX = null, shaftZ = null, shaftMat4 = null;
+
 // ============================================================================
 // Public adapter — window.JoshuaRunGL
 // ============================================================================
@@ -630,6 +654,7 @@ function renderFrame(nowArg) {
     const env = (ENV_CFG[GameState.biomeEnv]) ? GameState.biomeEnv : 'day';
     if (env !== currentEnv) applyEnv(env);
     updateScene(now);
+    renderReflection();
     renderer.render(scene, camera);
     renderCount++;
     if (!activeFlag) {
@@ -785,6 +810,31 @@ function getInfo() {
       hemi: lights.hemi.intensity, dir: lights.dir.intensity, ambient: lights.ambient.intensity
     } : null,
     scroll: Math.round(roadScroll * 100) / 100,
+    reflection: {
+      enabled: reflEnabled && !reflFailed,
+      size: [REFL_SIZE, REFL_SIZE],
+      env: currentEnv,
+      strength: REFLECT_CFG[currentEnv] ? REFLECT_CFG[currentEnv].strength : 0,
+      renderedCount: reflRenderedCount,
+      failed: reflFailed
+    },
+    particles: {
+      enabled: !!(ambientPts && ambientMat && splashPts && splashMat),
+      ambientCount: ambient ? ambient.count : 0,
+      splashCount: SPLASH_MAX,
+      splashActive: splash ? splash.activeCount : 0,
+      env: currentEnv,
+      ambientVisible: !!(ambientPts && ambientPts.visible),
+      splashVisible: !!(splashPts && splashPts.visible)
+    },
+    volumetric: {
+      enabled: volEnabled && volShafts.length > 0,
+      shafts: volShafts.length,
+      env: currentEnv,
+      intensity: VOL_CFG[currentEnv] ? VOL_CFG[currentEnv].intensity : 0,
+      lampCones: lampCones.length,
+      lampConesVisible: lampCones.filter(function (c) { return c.visible; }).length
+    },
     counts: {
       sceneChildren: scene ? scene.children.length : 0,
       poolMeshes: pools ? pools.allMeshes.length : 0,
@@ -879,13 +929,15 @@ function initGL() {
     buildEnvAssets();          // ①②③ textures + ⑤ PMREM HDRI per env (boot only)
     const tEnv = performance.now();
     buildSceneBasics();        // lights+soft shadow, sky, sun, stars, clouds, terrain, road, rounded instanced props
+    const tScene0 = performance.now();
+    buildAtmosphere();         // ⑦ reflection RT/overlay + ⑨ particle pools + ⑩ volumetric shafts (boot only)
     const tScene = performance.now();
     buildPools();              // vinyl-toy entity pools mapped from `entities` (coins, stars, powerups, 9 obstacle kinds)
     const tPools = performance.now();
     buildPlayer();             // chubby vinyl-toy runner rig with the user's face dome
     buildZombies();
     const tRest = performance.now();
-    initBreakdown = { textures: Math.round(tEnv - tMark), scene: Math.round(tScene - tEnv), pools: Math.round(tPools - tScene), runner: Math.round(tRest - tPools) }; tMark = tRest;
+    initBreakdown = { textures: Math.round(tEnv - tMark), scene: Math.round(tScene0 - tEnv), atmosphere: Math.round(tScene - tScene0), pools: Math.round(tPools - tScene), runner: Math.round(tRest - tPools) }; tMark = tRest;
     applyEnv(ENV_CFG[GameState.biomeEnv] ? GameState.biomeEnv : 'day');
     resizeIfNeeded(Math.max(1, stageMetrics.w | 0), Math.max(1, stageMetrics.h | 0));
     initialized = true;
@@ -908,6 +960,8 @@ function resizeIfNeeded(w, h) {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  // ⑨ point-sprite sizing: device pixels per world unit at distance 1
+  particlePxPerUnit = Math.round((h * dpr) / (2 * Math.tan(camera.fov * Math.PI / 360)));
 }
 
 // ---------- ④ AO texture (radial alpha gradient · multi-layer penumbra) ----------
@@ -2113,6 +2167,692 @@ function buildZombies() {
   }
 }
 
+// ============================================================================
+// Phase 3 — ⑦ planar reflection · ⑨ ambient 3D particles + footstep splash · ⑩ volumetric light shafts
+// (every texture / geometry / render target / particle buffer is created once in buildAtmosphere at boot;
+//  per-frame code only updates typed arrays + uniforms → zero DOM creation during play)
+// ============================================================================
+
+// ---------- Phase 3 tuning tables (per environment) ----------
+const REFL_SIZE = 256;
+const REFLECT_CFG = {
+  day:    { strength: 0.12, wetFloor: 0.30, tint: '#e6f0ff', fresPow: 2.2, edge: 0.50, mirage: 0.0, gain: 1.1 },
+  night:  { strength: 0.36, wetFloor: 0.55, tint: '#c2e2ff', fresPow: 2.0, edge: 0.48, mirage: 0.0, gain: 1.75 },
+  desert: { strength: 0.055, wetFloor: 0.10, tint: '#ffd39a', fresPow: 2.6, edge: 0.30, mirage: 0.40, gain: 1.0 },
+  winter: { strength: 0.48, wetFloor: 0.12, tint: '#e0f1ff', fresPow: 1.8, edge: 0.52, mirage: 0.0, gain: 1.2 }
+};
+
+const AMBIENT_MAX = 320;
+const SPLASH_MAX = 48;
+const AMBIENT_CFG = {
+  day:    { count: 220, color: '#fff0c2', opacity: 0.58, twinkle: 0.35, sizeLo: 0.035, sizeHi: 0.085, vxLo: -0.25, vxHi: 0.45, vyLo: 0.05, vyHi: 0.32, vzLo: 0.25, vzHi: 0.75, swayAmp: 0.35, swayFreq: 0.8, additive: false },
+  night:  { count: 240, color: '#d7f0ff', opacity: 0.85, twinkle: 0.88, sizeLo: 0.05, sizeHi: 0.13, vxLo: -0.25, vxHi: 0.25, vyLo: 0.02, vyHi: 0.22, vzLo: 0.10, vzHi: 0.45, swayAmp: 0.45, swayFreq: 0.6, additive: true },
+  desert: { count: 280, color: '#ffd08a', opacity: 0.62, twinkle: 0.15, sizeLo: 0.05, sizeHi: 0.12, vxLo: 2.4, vxHi: 4.6, vyLo: -0.05, vyHi: 0.30, vzLo: 0.35, vzHi: 1.10, swayAmp: 0.45, swayFreq: 1.1, additive: false },
+  winter: { count: 300, color: '#f6fbff', opacity: 0.92, twinkle: 0.25, sizeLo: 0.045, sizeHi: 0.11, vxLo: -1.7, vxHi: 0.5, vyLo: -3.2, vyHi: -1.4, vzLo: 0.50, vzHi: 1.70, swayAmp: 0.55, swayFreq: 1.3, additive: false }
+};
+const SPLASH_CFG = {
+  day:    { color: '#fff5dc', opacity: 0.78, gravity: 5.2, sizeLo: 0.05, sizeHi: 0.10, power: 1.0 },
+  night:  { color: '#aee6ff', opacity: 0.88, gravity: 7.4, sizeLo: 0.05, sizeHi: 0.10, power: 1.15 },
+  desert: { color: '#ecc389', opacity: 0.85, gravity: 5.0, sizeLo: 0.05, sizeHi: 0.11, power: 1.05 },
+  winter: { color: '#f0f9ff', opacity: 0.92, gravity: 5.6, sizeLo: 0.055, sizeHi: 0.115, power: 1.1 }
+};
+
+const VOL_SHAFT_COUNT = 6;
+const LAMP_CONE_COUNT = 3;
+const VOL_CFG = {
+  day:    { color: '#fff0c0', intensity: 0.30, shafts: 6, lampCones: false, lampConeIntensity: 0.0 },
+  night:  { color: '#bcd6ff', intensity: 0.34, shafts: 6, lampCones: true, lampConeIntensity: 0.30 },
+  desert: { color: '#ffbb72', intensity: 0.52, shafts: 6, lampCones: false, lampConeIntensity: 0.0 },
+  winter: { color: '#dcefff', intensity: 0.34, shafts: 6, lampCones: false, lampConeIntensity: 0.0 }
+};
+const SHAFT_DEFS = [
+  { bx: -2.4, bz: -24, w: 2.6, len: 42, seed: 0.13 },
+  { bx: -0.9, bz: -16, w: 3.2, len: 48, seed: 0.37 },
+  { bx:  0.9, bz: -30, w: 3.0, len: 54, seed: 0.59 },
+  { bx:  2.4, bz: -18, w: 2.4, len: 44, seed: 0.71 },
+  { bx: -1.7, bz: -38, w: 3.6, len: 58, seed: 0.83 },
+  { bx:  1.8, bz: -46, w: 3.4, len: 60, seed: 0.97 }
+];
+const LAMP_CONE_DEFS = [
+  { seed: 0.21 }, { seed: 0.53 }, { seed: 0.79 }
+];
+
+// ---------- ⑦ reflection shaders (projective mirror sample + Fresnel + roughness-inverse ice mask) ----------
+const REFL_VS = `
+uniform mat4 uReflMatrix;
+varying vec2 vUv;
+varying vec4 vRefl;
+varying vec3 vWorldPos;
+void main() {
+  vUv = uv;
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorldPos = wp.xyz;
+  vRefl = uReflMatrix * wp;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+
+const REFL_FS = `
+uniform sampler2D uReflTex;
+uniform sampler2D uRoughMap;
+uniform float uStrength;
+uniform float uGain;
+uniform float uWetFloor;
+uniform float uFresPow;
+uniform float uEdge;
+uniform float uMaskRepeatY;
+uniform float uMaskOffsetY;
+uniform float uMirage;
+uniform vec3 uTint;
+varying vec2 vUv;
+varying vec4 vRefl;
+varying vec3 vWorldPos;
+void main() {
+  vec2 ruv = vRefl.xy / max(vRefl.w, 0.0001);
+  float inb = step(0.0, ruv.x) * step(ruv.x, 1.0) * step(0.0, ruv.y) * step(ruv.y, 1.0);
+  float rough = texture2D(uRoughMap, vec2(vUv.x, vUv.y * uMaskRepeatY + uMaskOffsetY)).r;
+  float ice = smoothstep(0.50, 0.14, rough);
+  float mask = mix(uWetFloor, 1.0, ice);
+  vec3 V = normalize(cameraPosition - vWorldPos);
+  float ndv = clamp(V.y, 0.0, 1.0);
+  float fres = pow(1.0 - ndv, uFresPow);
+  float ang = mix(uEdge, 1.0, fres);
+  vec3 refl = texture2D(uReflTex, clamp(ruv, 0.002, 0.998)).rgb;
+  refl = pow(max(refl, 0.0), vec3(0.4545));
+  float a = clamp(uStrength * uGain * mask * ang * inb, 0.0, 0.92);
+  vec3 col = refl * uTint;
+  col = mix(col, vec3(1.0, 0.86, 0.66), clamp(uMirage * (0.35 + 0.65 * fres), 0.0, 1.0));
+  gl_FragColor = vec4(col, a);
+}`;
+
+// ---------- ⑨ particle point-sprite shaders (radial-alpha sprite + per-particle size / alpha / twinkle) ----------
+const PARTICLE_VS = `
+attribute float aSize;
+attribute float aAlpha;
+attribute float aPhase;
+uniform float uTime;
+uniform float uTwinkle;
+uniform float uPxPerUnit;
+varying float vAlpha;
+varying float vTw;
+void main() {
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  float dist = max(1.0, -mv.z);
+  float tw = 1.0 - uTwinkle + uTwinkle * (0.5 + 0.5 * sin(uTime * (1.6 + fract(aPhase) * 2.2) + aPhase * 6.2831));
+  vTw = tw;
+  vAlpha = aAlpha;
+  float ps = aSize * uPxPerUnit / dist * (0.82 + 0.18 * tw);
+  gl_PointSize = clamp(ps, 1.0, 64.0);
+  gl_Position = projectionMatrix * mv;
+}`;
+
+const PARTICLE_FS = `
+uniform sampler2D uSprite;
+uniform vec3 uColor;
+uniform float uOpacity;
+varying float vAlpha;
+varying float vTw;
+void main() {
+  vec4 sp = texture2D(uSprite, gl_PointCoord);
+  float a = sp.a * vAlpha * uOpacity * vTw;
+  if (a < 0.004) discard;
+  gl_FragColor = vec4(uColor, a);
+}`;
+
+// ---------- ⑩ volumetric god-ray + street-lamp halo shaders (additive, soft gradient + shimmer noise) ----------
+const VOL_VS = `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+const VOL_FS = `
+uniform vec3 uColor;
+uniform float uIntensity;
+uniform float uTime;
+uniform float uSeed;
+varying vec2 vUv;
+void main() {
+  float u = vUv.x;
+  float v = vUv.y;
+  float edge = smoothstep(0.0, 0.30, u) * smoothstep(1.0, 0.70, u);
+  float vert = smoothstep(0.0, 0.20, v) * (1.0 - smoothstep(0.78, 1.0, v)) * (0.35 + 0.65 * v);
+  float n1 = sin(u * 7.0 + uSeed * 9.0 + sin(v * 4.5 - uTime * 0.45 + uSeed * 2.0) * 1.4);
+  float n2 = sin(v * 9.0 - uTime * 0.65 + uSeed * 5.0 + u * 2.5);
+  float shimmer = 0.70 + 0.30 * (0.5 + 0.5 * n1) * (0.6 + 0.4 * (0.5 + 0.5 * n2));
+  float pulse = 0.85 + 0.15 * sin(uTime * 0.6 + uSeed * 6.0);
+  float a = edge * vert * shimmer * pulse * uIntensity;
+  if (a < 0.003) discard;
+  gl_FragColor = vec4(uColor, clamp(a, 0.0, 1.0));
+}`;
+
+const LAMP_CONE_FS = `
+uniform vec3 uColor;
+uniform float uIntensity;
+uniform float uTime;
+uniform float uSeed;
+varying vec2 vUv;
+void main() {
+  float v = clamp(vUv.y, 0.0, 1.0);
+  float beam = pow(v, 1.8);
+  float ripple = 0.88 + 0.12 * sin(uTime * 1.3 + uSeed * 4.0 + v * 5.0);
+  float a = beam * ripple * uIntensity;
+  if (a < 0.002) discard;
+  gl_FragColor = vec4(uColor, clamp(a, 0.0, 1.0));
+}`;
+
+function buildAtmosphere() {
+  try { buildReflection(); } catch (e) {
+    reflEnabled = false; reflFailed = true; reflMat = null; reflOverlay = null; reflRT = null;
+  }
+  try { buildParticles(); } catch (e2) {
+    ambientPts = null; ambientMat = null; splashPts = null; splashMat = null;
+  }
+  try { buildVolumetric(); } catch (e3) {
+    volGroup = null; volShafts = []; lampCones = []; volEnabled = false;
+  }
+  atmosphereReady = true;
+}
+
+function buildReflection() {
+  reflRT = new THREE.WebGLRenderTarget(REFL_SIZE, REFL_SIZE, {
+    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+    format: THREE.RGBAFormat, type: THREE.UnsignedByteType,
+    depthBuffer: true, stencilBuffer: false, generateMipmaps: false
+  });
+  reflRT.texture.colorSpace = THREE.NoColorSpace;
+  reflRT.texture.wrapS = THREE.ClampToEdgeWrapping;
+  reflRT.texture.wrapT = THREE.ClampToEdgeWrapping;
+  mirrorCam = new THREE.PerspectiveCamera(62, 0.462, 0.1, 600);
+  reflBias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+  reflTexMat = new THREE.Matrix4();
+  reflProjView = new THREE.Matrix4();
+  reflMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uReflTex: { value: reflRT.texture },
+      uRoughMap: { value: envAssets.day.roadTex[2] },
+      uReflMatrix: { value: new THREE.Matrix4() },
+      uStrength: { value: REFLECT_CFG.day.strength },
+      uGain: { value: REFLECT_CFG.day.gain },
+      uWetFloor: { value: REFLECT_CFG.day.wetFloor },
+      uTint: { value: new THREE.Color(REFLECT_CFG.day.tint) },
+      uFresPow: { value: REFLECT_CFG.day.fresPow },
+      uEdge: { value: REFLECT_CFG.day.edge },
+      uMaskRepeatY: { value: GL_ROAD_LEN / GL_ROAD_TILE },
+      uMaskOffsetY: { value: 0 },
+      uMirage: { value: 0 }
+    },
+    vertexShader: REFL_VS,
+    fragmentShader: REFL_FS,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.NormalBlending,
+    side: THREE.FrontSide,
+    fog: false,
+    toneMapped: false
+  });
+  const oGeo = new THREE.PlaneGeometry(GL_ROAD_W, GL_ROAD_LEN);
+  oGeo.rotateX(-Math.PI / 2);
+  reflOverlay = new THREE.Mesh(oGeo, reflMat);
+  reflOverlay.position.set(0, 0.022, GL_ROAD_Z_CENTER);
+  reflOverlay.renderOrder = 1;
+  reflOverlay.frustumCulled = false;
+  scene.add(reflOverlay);
+  reflEnabled = true;
+  reflFailed = false;
+}
+
+function buildParticleSprite() {
+  const N = 64;
+  const c = document.createElement('canvas'); c.width = c.height = N;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, N / 2);
+  g.addColorStop(0.00, 'rgba(255,255,255,1)');
+  g.addColorStop(0.25, 'rgba(255,255,255,0.85)');
+  g.addColorStop(0.55, 'rgba(255,255,255,0.35)');
+  g.addColorStop(0.82, 'rgba(255,255,255,0.08)');
+  g.addColorStop(1.00, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, N, N);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.colorSpace = THREE.NoColorSpace;
+  t.minFilter = THREE.LinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
+
+function buildParticles() {
+  particleSpriteTex = buildParticleSprite();
+
+  // --- ambient 3D particle pool (THREE.Points, per-env count 220–300 of 320 capacity) ---
+  ambientGeo = new THREE.BufferGeometry();
+  ambientPos = new Float32Array(AMBIENT_MAX * 3);
+  ambientSize = new Float32Array(AMBIENT_MAX);
+  ambientAlpha = new Float32Array(AMBIENT_MAX);
+  ambientPhase = new Float32Array(AMBIENT_MAX);
+  ambientVel = new Float32Array(AMBIENT_MAX * 3);
+  ambientSway = new Float32Array(AMBIENT_MAX);
+  ambientGeo.setAttribute('position', new THREE.BufferAttribute(ambientPos, 3));
+  ambientGeo.setAttribute('aSize', new THREE.BufferAttribute(ambientSize, 1));
+  ambientGeo.setAttribute('aAlpha', new THREE.BufferAttribute(ambientAlpha, 1));
+  ambientGeo.setAttribute('aPhase', new THREE.BufferAttribute(ambientPhase, 1));
+  ambientGeo.setDrawRange(0, 0);
+  ambientMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uSprite: { value: particleSpriteTex },
+      uColor: { value: new THREE.Color('#ffffff') },
+      uOpacity: { value: 0.85 },
+      uTime: { value: 0 },
+      uTwinkle: { value: 0.3 },
+      uPxPerUnit: { value: particlePxPerUnit }
+    },
+    vertexShader: PARTICLE_VS,
+    fragmentShader: PARTICLE_FS,
+    transparent: true, depthWrite: false, depthTest: true,
+    blending: THREE.NormalBlending, fog: false, toneMapped: false
+  });
+  ambientPts = new THREE.Points(ambientGeo, ambientMat);
+  ambientPts.frustumCulled = false;
+  ambientPts.renderOrder = 5;
+  ambientPts.visible = false;
+  scene.add(ambientPts);
+  ambient = { count: 0, env: '', swayFreq: 1.0 };
+
+  // --- footstep / landing splash pool (48 reused particles) ---
+  splashGeo = new THREE.BufferGeometry();
+  splashPos = new Float32Array(SPLASH_MAX * 3);
+  splashSizeArr = new Float32Array(SPLASH_MAX);
+  splashAlphaArr = new Float32Array(SPLASH_MAX);
+  splashPhase = new Float32Array(SPLASH_MAX);
+  for (let i = 0; i < SPLASH_MAX; i++) splashPos[i * 3 + 1] = -60;
+  splashGeo.setAttribute('position', new THREE.BufferAttribute(splashPos, 3));
+  splashGeo.setAttribute('aSize', new THREE.BufferAttribute(splashSizeArr, 1));
+  splashGeo.setAttribute('aAlpha', new THREE.BufferAttribute(splashAlphaArr, 1));
+  splashGeo.setAttribute('aPhase', new THREE.BufferAttribute(splashPhase, 1));
+  splashGeo.setDrawRange(0, SPLASH_MAX);
+  splashMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uSprite: { value: particleSpriteTex },
+      uColor: { value: new THREE.Color('#ffffff') },
+      uOpacity: { value: 0.9 },
+      uTime: { value: 0 },
+      uTwinkle: { value: 0 },
+      uPxPerUnit: { value: particlePxPerUnit }
+    },
+    vertexShader: PARTICLE_VS,
+    fragmentShader: PARTICLE_FS,
+    transparent: true, depthWrite: false, depthTest: true,
+    blending: THREE.NormalBlending, fog: false, toneMapped: false
+  });
+  splashPts = new THREE.Points(splashGeo, splashMat);
+  splashPts.frustumCulled = false;
+  splashPts.renderOrder = 6;
+  splashPts.visible = true;
+  scene.add(splashPts);
+  splashLife = new Float32Array(SPLASH_MAX);
+  splashMaxLife = new Float32Array(SPLASH_MAX);
+  splashVel = new Float32Array(SPLASH_MAX * 3);
+  splashSize0 = new Float32Array(SPLASH_MAX);
+  splash = { cursor: 0, prevAir: false, strideIdx: 0, activeCount: 0, env: 'day', cfg: SPLASH_CFG.day };
+}
+
+function buildVolumetric() {
+  volGroup = new THREE.Group();
+  volGroup.visible = false;
+  scene.add(volGroup);
+  volShared = {
+    uColor: { value: new THREE.Color('#ffffff') },
+    uIntensity: { value: 0.4 },
+    uTime: { value: 0 }
+  };
+  const shaftGeo = new THREE.PlaneGeometry(1, 1);
+  for (let i = 0; i < VOL_SHAFT_COUNT; i++) {
+    const d = SHAFT_DEFS[i % SHAFT_DEFS.length];
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: volShared.uColor, uIntensity: volShared.uIntensity, uTime: volShared.uTime,
+        uSeed: { value: d.seed }
+      },
+      vertexShader: VOL_VS, fragmentShader: VOL_FS,
+      transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, fog: false, toneMapped: false
+    });
+    const m = new THREE.Mesh(shaftGeo, mat);
+    m.frustumCulled = false;
+    m.renderOrder = 3;
+    m.visible = false;
+    volGroup.add(m);
+    volShafts.push(m);
+  }
+  lampConeShared = {
+    uColor: { value: new THREE.Color('#53f9e6') },
+    uIntensity: { value: 0.3 },
+    uTime: volShared.uTime
+  };
+  const coneGeo = new THREE.ConeGeometry(1, 1, 16, 1, true);
+  for (let i = 0; i < LAMP_CONE_COUNT; i++) {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: lampConeShared.uColor, uIntensity: lampConeShared.uIntensity, uTime: lampConeShared.uTime,
+        uSeed: { value: LAMP_CONE_DEFS[i % LAMP_CONE_DEFS.length].seed }
+      },
+      vertexShader: VOL_VS, fragmentShader: LAMP_CONE_FS,
+      transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, fog: false, toneMapped: false
+    });
+    const m = new THREE.Mesh(coneGeo, mat);
+    m.frustumCulled = false;
+    m.renderOrder = 3;
+    m.scale.set(1.25, 3.2, 1.25); // tip at +1.6 → lamp head y 3.22 when position.y = 1.62
+    m.visible = false;
+    volGroup.add(m);
+    lampCones.push(m);
+  }
+  shaftDir = new THREE.Vector3();
+  shaftCam = new THREE.Vector3();
+  shaftBottom = new THREE.Vector3();
+  shaftTop = new THREE.Vector3();
+  shaftMid = new THREE.Vector3();
+  shaftX = new THREE.Vector3();
+  shaftZ = new THREE.Vector3();
+  shaftMat4 = new THREE.Matrix4();
+  volEnabled = true;
+}
+
+function orientShafts(env) {
+  if (!volShafts.length) return;
+  const cfg = ENV_CFG[env] || ENV_CFG.day;
+  const sp = cfg.sunPos;
+  // beams point from road toward the env sun/moon (sunPos far behind the horizon)
+  shaftDir.set(sp[0], sp[1] - 2.0, sp[2] + 25).normalize();
+  shaftCam.set(0, 0.28, 1).normalize();
+  for (let i = 0; i < volShafts.length; i++) {
+    const d = SHAFT_DEFS[i % SHAFT_DEFS.length];
+    const m = volShafts[i];
+    shaftBottom.set(d.bx, 0.05, d.bz);
+    shaftTop.copy(shaftBottom).addScaledVector(shaftDir, d.len);
+    shaftMid.addVectors(shaftBottom, shaftTop).multiplyScalar(0.5);
+    shaftX.crossVectors(shaftDir, shaftCam).normalize();
+    shaftZ.crossVectors(shaftX, shaftDir).normalize();
+    shaftMat4.makeBasis(shaftX, shaftDir, shaftZ);
+    m.quaternion.setFromRotationMatrix(shaftMat4);
+    m.position.copy(shaftMid);
+    m.scale.set(d.w, d.len, 1);
+  }
+}
+
+function applyAtmosphereEnv(env) {
+  if (!atmosphereReady) return;
+  const e = ENV_CFG[env] ? env : 'day';
+  // ⑦ reflection uniforms + roughness mask texture (the env's road roughness map)
+  if (reflMat) {
+    const rc = REFLECT_CFG[e];
+    reflMat.uniforms.uRoughMap.value = envAssets[e].roadTex[2];
+    reflMat.uniforms.uStrength.value = rc.strength;
+    reflMat.uniforms.uGain.value = rc.gain;
+    reflMat.uniforms.uWetFloor.value = rc.wetFloor;
+    reflMat.uniforms.uTint.value.set(rc.tint);
+    reflMat.uniforms.uFresPow.value = rc.fresPow;
+    reflMat.uniforms.uEdge.value = rc.edge;
+    reflMat.uniforms.uMirage.value = rc.mirage;
+  }
+  // ⑨ particles
+  seedAmbient(e);
+  seedSplashCfg(e);
+  // ⑩ volumetric
+  if (volShafts.length && volShared) {
+    const vc = VOL_CFG[e];
+    volShared.uColor.value.set(vc.color);
+    volShared.uIntensity.value = vc.intensity;
+    orientShafts(e);
+    for (let i = 0; i < volShafts.length; i++) volShafts[i].visible = i < vc.shafts;
+    lampConeShared.uColor.value.set(ENV_CFG[e].lamp);
+    lampConeShared.uIntensity.value = vc.lampConeIntensity;
+    if (volGroup) volGroup.visible = vc.shafts > 0 || vc.lampCones;
+  }
+  updateLampCones();
+}
+
+function seedAmbient(env) {
+  if (!ambientGeo || !ambientMat || !ambient) return;
+  const c = AMBIENT_CFG[env] || AMBIENT_CFG.day;
+  ambient.count = c.count;
+  ambient.env = env;
+  ambient.swayFreq = c.swayFreq;
+  for (let i = 0; i < c.count; i++) {
+    const r1 = hash2(i, 11, 71), r2 = hash2(i, 23, 131), r3 = hash2(i, 37, 211);
+    const r4 = hash2(i, 53, 307), r5 = hash2(i, 71, 401), r6 = hash2(i, 89, 509);
+    const r7 = hash2(i, 97, 601), r8 = hash2(i, 103, 701), r9 = hash2(i, 109, 809);
+    const i3 = i * 3;
+    ambientPos[i3] = (r1 * 2 - 1) * 13.5;
+    ambientPos[i3 + 1] = 0.25 + r2 * 11.5;
+    ambientPos[i3 + 2] = -72 + r3 * 82; // -72 .. +10 (around the camera at z ≈ 10.5)
+    ambientVel[i3] = mix(c.vxLo, c.vxHi, r4);
+    ambientVel[i3 + 1] = mix(c.vyLo, c.vyHi, r5);
+    ambientVel[i3 + 2] = mix(c.vzLo, c.vzHi, r6);
+    ambientSway[i] = c.swayAmp * (0.5 + r7 * 0.8);
+    ambientSize[i] = mix(c.sizeLo, c.sizeHi, r8);
+    ambientAlpha[i] = 0.55 + r9 * 0.45;
+    ambientPhase[i] = hash2(i, 113, 907);
+  }
+  ambientGeo.setDrawRange(0, c.count);
+  ambientGeo.attributes.position.needsUpdate = true;
+  ambientGeo.attributes.aSize.needsUpdate = true;
+  ambientGeo.attributes.aAlpha.needsUpdate = true;
+  ambientGeo.attributes.aPhase.needsUpdate = true;
+  ambientMat.uniforms.uColor.value.set(c.color);
+  ambientMat.uniforms.uOpacity.value = c.opacity;
+  ambientMat.uniforms.uTwinkle.value = c.twinkle;
+  ambientMat.blending = c.additive ? THREE.AdditiveBlending : THREE.NormalBlending;
+  ambientPts.visible = c.count > 0;
+}
+
+function seedSplashCfg(env) {
+  if (!splashMat || !splash) return;
+  const c = SPLASH_CFG[env] || SPLASH_CFG.day;
+  splash.env = env;
+  splash.cfg = c;
+  splashMat.uniforms.uColor.value.set(c.color);
+  splashMat.uniforms.uOpacity.value = c.opacity;
+}
+
+function updateAmbient(t, dt) {
+  if (!ambientPts || !ambientPts.visible) return;
+  const n = ambient.count;
+  const f = ambient.swayFreq;
+  for (let i = 0; i < n; i++) {
+    const i3 = i * 3;
+    const sway = Math.sin(t * f + ambientPhase[i] * 6.2831) * ambientSway[i];
+    let x = ambientPos[i3] + (ambientVel[i3] + sway) * dt;
+    let y = ambientPos[i3 + 1] + ambientVel[i3 + 1] * dt;
+    let z = ambientPos[i3 + 2] + ambientVel[i3 + 2] * dt;
+    if (x > 14) x -= 28; else if (x < -14) x += 28;
+    if (y > 12.5) y -= 12.25; else if (y < 0.15) y += 12.25;
+    if (z > 10) z -= 84; else if (z < -74) z += 84;
+    ambientPos[i3] = x; ambientPos[i3 + 1] = y; ambientPos[i3 + 2] = z;
+  }
+  ambientGeo.attributes.position.needsUpdate = true;
+}
+
+function emitSplashAt(x, y, z, n, power, dirX) {
+  if (!splash) return;
+  const c = splash.cfg;
+  for (let k = 0; k < n; k++) {
+    const i = splash.cursor;
+    splash.cursor = (splash.cursor + 1) % SPLASH_MAX;
+    const i3 = i * 3;
+    splashPos[i3] = x + (Math.random() - 0.5) * 0.42;
+    splashPos[i3 + 1] = y + 0.02 + Math.random() * 0.05;
+    splashPos[i3 + 2] = z + (Math.random() - 0.5) * 0.28;
+    splashVel[i3] = (Math.random() - 0.5) * 1.5 * power + (dirX || 0);
+    splashVel[i3 + 1] = (0.9 + Math.random() * 1.4) * power;
+    splashVel[i3 + 2] = (0.45 + Math.random() * 1.25) * power;
+    const ml = 0.30 + Math.random() * 0.34;
+    splashLife[i] = ml;
+    splashMaxLife[i] = ml;
+    splashSize0[i] = mix(c.sizeLo, c.sizeHi, Math.random());
+  }
+}
+
+function updateSplash(dt, t) {
+  if (!splashPts || !splash) return;
+  const scr = (typeof GameState !== 'undefined') ? GameState.screen : '';
+  const playing = scr === 'playing';
+  const rY = (typeof runnerY === 'number') ? runnerY : 0;
+  const air = rY > 1.5;
+  const lanePos = (typeof laneX === 'number') ? laneX : 1;
+  const fx = (lanePos - 1) * GL_LANE_W;
+  const strideMark = (typeof bobPhase === 'number') ? Math.floor(bobPhase / Math.PI) : 0;
+  // footstep cadence — one small puff per stride half-cycle while running on the ground
+  if (playing && !air && strideMark !== splash.strideIdx) {
+    splash.strideIdx = strideMark;
+    emitSplashAt(fx, 0.03, 0.18, 3, 0.62 * splash.cfg.power, 0);
+  } else if (playing && air) {
+    splash.strideIdx = strideMark;
+  }
+  // landing burst — touch down after a jump
+  if (playing && splash.prevAir && !air) {
+    emitSplashAt(fx, 0.03, 0.10, 12, 1.2 * splash.cfg.power, 0);
+  }
+  splash.prevAir = playing ? air : false;
+
+  let active = 0;
+  const g = splash.cfg.gravity;
+  for (let i = 0; i < SPLASH_MAX; i++) {
+    if (splashLife[i] <= 0) continue;
+    splashLife[i] -= dt;
+    const i3 = i * 3;
+    if (splashLife[i] <= 0) {
+      splashAlphaArr[i] = 0;
+      splashSizeArr[i] = 0;
+      splashPos[i3 + 1] = -60;
+      continue;
+    }
+    active++;
+    splashVel[i3 + 1] -= g * dt;
+    splashPos[i3] += splashVel[i3] * dt;
+    splashPos[i3 + 1] += splashVel[i3 + 1] * dt;
+    splashPos[i3 + 2] += splashVel[i3 + 2] * dt;
+    if (splashPos[i3 + 1] < 0.03) {
+      splashPos[i3 + 1] = 0.03;
+      splashVel[i3 + 1] *= -0.32;
+      splashVel[i3] *= 0.6;
+      splashVel[i3 + 2] *= 0.6;
+    }
+    const lf = splashLife[i] / splashMaxLife[i];
+    splashAlphaArr[i] = Math.min(1, lf * 1.7) * (0.55 + 0.45 * lf);
+    splashSizeArr[i] = splashSize0[i] * (0.55 + 0.55 * lf);
+  }
+  splash.activeCount = active;
+  splashGeo.attributes.position.needsUpdate = true;
+  splashGeo.attributes.aSize.needsUpdate = true;
+  splashGeo.attributes.aAlpha.needsUpdate = true;
+}
+
+function updateLampCones() {
+  if (!lampCones.length) return;
+  const show = !!(VOL_CFG[currentEnv] && VOL_CFG[currentEnv].lampCones);
+  let n = 0;
+  if (show && propSlots && ENV_CFG[currentEnv]) {
+    const pr = ENV_CFG[currentEnv].props;
+    const scroll = roadScroll;
+    for (let i = 0; i < pr.lamps && n < lampCones.length; i++) {
+      const s = propSlots.lamps[i];
+      const z = wrapPropZ(s.z0, scroll);
+      if (z < -48 || z > 2.5) continue;
+      const cone = lampCones[n++];
+      cone.position.set(s.x - s.side * 0.32, 1.62, z);
+      cone.visible = true;
+    }
+  }
+  for (let i = n; i < lampCones.length; i++) lampCones[i].visible = false;
+}
+
+function updateAtmosphere(t, nowMs) {
+  if (!atmosphereReady) return;
+  let dt = (nowMs - atmLastNow) * 0.001;
+  atmLastNow = nowMs;
+  if (!(dt > 0)) dt = 0.016;
+  if (dt > 0.05) dt = 0.05;
+  if (volShared) volShared.uTime.value = t;
+  if (ambientMat) {
+    ambientMat.uniforms.uTime.value = t;
+    ambientMat.uniforms.uPxPerUnit.value = particlePxPerUnit;
+  }
+  if (splashMat) splashMat.uniforms.uPxPerUnit.value = particlePxPerUnit;
+  updateAmbient(t, dt);
+  updateSplash(dt, t);
+  updateLampCones();
+}
+
+// ⑦ mirrored camera render into the 256² target — hides the road/overlay/atmosphere to avoid self-reflection
+function renderReflection() {
+  if (!reflEnabled || reflFailed || !reflRT || !reflOverlay || !reflMat || !roadMesh) return;
+  if ((reflFrame++ & 1) !== 0) return; // half-rate: 30Hz on 60fps devices, keeps SwiftShader usable
+  try {
+    // mirror camera: reflect position / look target / up vector across the road plane y = 0
+    mirrorCam.position.set(camera.position.x, -camera.position.y, camera.position.z);
+    camera.getWorldDirection(tmpVecA);
+    const tx = camera.position.x + tmpVecA.x * 8;
+    const ty = camera.position.y + tmpVecA.y * 8;
+    const tz = camera.position.z + tmpVecA.z * 8;
+    mirrorCam.up.set(0, -1, 0);
+    mirrorCam.lookAt(tx, -ty, tz);
+    mirrorCam.fov = camera.fov;
+    mirrorCam.aspect = camera.aspect;
+    mirrorCam.near = camera.near;
+    mirrorCam.far = camera.far;
+    mirrorCam.updateProjectionMatrix();
+    mirrorCam.updateMatrixWorld(true);
+
+    // projective texture matrix = bias * projection * viewInverse(mirror)
+    reflProjView.multiplyMatrices(mirrorCam.projectionMatrix, mirrorCam.matrixWorldInverse);
+    reflTexMat.multiplyMatrices(reflBias, reflProjView);
+    reflMat.uniforms.uReflMatrix.value.copy(reflTexMat);
+    const ras = envAssets[currentEnv] ? envAssets[currentEnv].roadTex[2] : null;
+    reflMat.uniforms.uMaskOffsetY.value = ras ? ras.offset.y : 0;
+
+    // hide the mirror plane itself + translucent atmosphere to prevent feedback
+    roadMesh.visible = false;
+    reflOverlay.visible = false;
+    const volWas = volGroup ? volGroup.visible : false;
+    if (volGroup) volGroup.visible = false;
+    const ambWas = ambientPts ? ambientPts.visible : false;
+    if (ambientPts) ambientPts.visible = false;
+    const splWas = splashPts ? splashPts.visible : false;
+    if (splashPts) splashPts.visible = false;
+    const shadowAuto = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+
+    renderer.setRenderTarget(reflRT);
+    renderer.render(scene, mirrorCam);
+    renderer.setRenderTarget(null);
+
+    renderer.shadowMap.autoUpdate = shadowAuto;
+    roadMesh.visible = true;
+    reflOverlay.visible = true;
+    if (volGroup) volGroup.visible = volWas;
+    if (ambientPts) ambientPts.visible = ambWas;
+    if (splashPts) splashPts.visible = splWas;
+    reflRenderedCount++;
+  } catch (e) {
+    // safe disable: the main WebGL render (and 2D fallback) keep working
+    reflEnabled = false;
+    reflFailed = true;
+    try { renderer.setRenderTarget(null); } catch (err) { /* ignore */ }
+    try { renderer.shadowMap.autoUpdate = true; } catch (err) { /* ignore */ }
+    try {
+      if (roadMesh) roadMesh.visible = true;
+      if (reflOverlay) reflOverlay.visible = false;
+      if (volGroup) volGroup.visible = true;
+      if (ambientPts) ambientPts.visible = true;
+      if (splashPts) splashPts.visible = true;
+    } catch (err2) { /* ignore */ }
+  }
+}
+
 // ---------- apply env (no object creation; swap material refs + light/fog/sky/hdri/visibilities) ----------
 function applyEnv(env) {
   const asset = envAssets[env] || envAssets.day;
@@ -2201,6 +2941,9 @@ function applyEnv(env) {
   const oT = (roadScroll / GL_TERRAIN_TILE) % 1;
   for (let i = 0; i < asset.roadTex.length; i++) asset.roadTex[i].offset.set(0, oR);
   for (let i = 0; i < asset.terrainTex.length; i++) asset.terrainTex[i].offset.set(0, oT);
+
+  // ⑦⑨⑩ Phase 3 env switch (uniforms / particle seed / shaft orientation only — no allocation, no DOM)
+  applyAtmosphereEnv(currentEnv);
 }
 
 // ============================================================================
@@ -2583,6 +3326,7 @@ function updateScene(now) {
   updatePlayer(t, now);
   updateEntities(t, now);
   updateZombies(t);
+  updateAtmosphere(t, now);
 }
 
 // ============================================================================
