@@ -1059,6 +1059,8 @@ function showScreen(name) {
 // ================= 3.0 AUTO-SAVE & RESUME (jr_resume_v1) =================
 function saveActiveRun() {
   if (!(GameState.screen === 'playing' || GameState.screen === 'paused')) return;
+  // ?view=z3d QA preview runs with an in-memory targetLevel 'endless' — never persist the preview run to jr_resume_v1
+  if (typeof z3dPreviewActive !== 'undefined' && z3dPreviewActive) return;
   const data = {
     v: 1,
     score: GameState.score,
@@ -1096,16 +1098,16 @@ function saveActiveRun() {
     lane: GameState.lane,
     savedAt: Date.now()
   };
-  try { localStorage.setItem(STORAGE.RESUME, JSON.stringify(data)); } catch { /* ignore quota */ }
+  storageSet(STORAGE.RESUME, JSON.stringify(data));
 }
 
 function clearSavedRun() {
-  try { localStorage.removeItem(STORAGE.RESUME); } catch { /* ignore */ }
+  storageRemove(STORAGE.RESUME);
 }
 
 function readSavedRun() {
   try {
-    const raw = localStorage.getItem(STORAGE.RESUME);
+    const raw = storageGet(STORAGE.RESUME);
     if (!raw) return null;
     const d = JSON.parse(raw);
     if (!d || typeof d !== 'object') return null;
@@ -1131,9 +1133,7 @@ function refreshResumeUI() {
     btnResume.style.display = 'none';
     delete btnResume.dataset.hasRun;
     if (onStart) {
-      try {
-        if (localStorage.getItem(STORAGE.RESUME) && !readSavedRun()) localStorage.removeItem(STORAGE.RESUME);
-      } catch { /* ignore */ }
+      if (storageGet(STORAGE.RESUME) && !readSavedRun()) storageRemove(STORAGE.RESUME);
     }
   }
 }
@@ -1198,8 +1198,8 @@ function startResume(saved) {
 
   const savedTL = saved.targetLevel;
   if (savedTL === 'endless' || [3, 5, 10, 15, 20].includes(Number(savedTL))) {
+    // Restore into the live run only — the user's saved target preference (jr_target_v1) must not be overwritten by a resume.
     GameState.targetLevel = savedTL === 'endless' ? 'endless' : Number(savedTL);
-    try { localStorage.setItem(STORAGE.TARGET, String(GameState.targetLevel)); } catch { /* ignore */ }
     applyTargetUI();
   }
   const cb = Number(saved.challengeBeat || saved.targetScore) || 0;
@@ -1339,7 +1339,7 @@ function triggerGameOver(reason = 'crash') {
   const isNewBest = GameState.score > GameState.best;
   if (isNewBest) {
     GameState.best = GameState.score;
-    localStorage.setItem(STORAGE.BEST, String(GameState.best));
+    storageSet(STORAGE.BEST, String(GameState.best));
   }
 
   const t = I18N[GameState.lang];
@@ -1493,7 +1493,7 @@ function triggerSuccess() {
   const isNewBest = GameState.score > GameState.best;
   if (isNewBest) {
     GameState.best = GameState.score;
-    localStorage.setItem(STORAGE.BEST, String(GameState.best));
+    storageSet(STORAGE.BEST, String(GameState.best));
   }
 
   renderStatsGrid('suc-stats');

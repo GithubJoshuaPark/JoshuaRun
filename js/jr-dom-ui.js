@@ -81,12 +81,12 @@ function initStars() {
 }
 
 function loadSavedState() {
-  GameState.best = parseInt(localStorage.getItem(STORAGE.BEST) || '0', 10) || 0;
-  GameState.muted = localStorage.getItem(STORAGE.MUTED) === 'true';
+  GameState.best = parseInt(storageGet(STORAGE.BEST) || '0', 10) || 0;
+  GameState.muted = storageGet(STORAGE.MUTED) === 'true';
 
   // URL ?lang= overrides localStorage if provided
   const urlLang = new URLSearchParams(window.location.search).get('lang');
-  const savedLang = localStorage.getItem(STORAGE.LANG);
+  const savedLang = storageGet(STORAGE.LANG);
   if (urlLang === 'en' || urlLang === 'ko') {
     GameState.lang = urlLang;
   } else if (savedLang === 'en' || savedLang === 'ko') {
@@ -95,25 +95,25 @@ function loadSavedState() {
     GameState.lang = 'ko';
   }
 
-  const savedTarget = localStorage.getItem(STORAGE.TARGET);
+  const savedTarget = storageGet(STORAGE.TARGET);
   if (savedTarget && ['3', '5', '10', '15', '20', 'endless'].includes(savedTarget)) {
     GameState.targetLevel = savedTarget === 'endless' ? 'endless' : parseInt(savedTarget, 10);
   } else {
     GameState.targetLevel = 3;
   }
 
-  const savedFace = localStorage.getItem(STORAGE.FACE);
+  const savedFace = storageGet(STORAGE.FACE);
   if (savedFace) {
     GameState.faceImage = savedFace;
   }
 
-  const savedName = localStorage.getItem(STORAGE.RUNNER_NAME);
+  const savedName = storageGet(STORAGE.RUNNER_NAME);
   if (savedName && savedName.trim()) {
     GameState.runnerName = savedName.trim();
   }
 
   try {
-    const savedWp = JSON.parse(localStorage.getItem(STORAGE.WALLPAPERS) || '[]');
+    const savedWp = JSON.parse(storageGet(STORAGE.WALLPAPERS) || '[]');
     if (Array.isArray(savedWp)) GameState.wallpapers = savedWp;
   } catch {
     GameState.wallpapers = [];
@@ -273,8 +273,6 @@ function applyRunnerNameUI() {
   if (nameInput && document.activeElement !== nameInput) {
     nameInput.value = raw.toLowerCase() === 'joshua' ? '' : raw;
   }
-  const resetVisible = (GameState.faceImage && GameState.faceImage !== DEFAULT_FACE) || raw.toLowerCase() !== 'joshua';
-  $('btn-reset-face').style.display = resetVisible ? 'inline-block' : 'none';
 }
 
 function applyFaceUI() {
@@ -282,6 +280,7 @@ function applyFaceUI() {
   $('start-face-img').src = src;
   $('runner-face-img').src = src;
   $('cheer-face-img').src = src;
+  // btn-reset-face resets the FACE only (jr_face_v1) — its visibility is decided by the face alone, never by the name.
   $('btn-reset-face').style.display = (src !== DEFAULT_FACE) ? 'inline-block' : 'none';
 }
 
@@ -296,7 +295,7 @@ function applyTargetUI() {
 
 function setLang(lang) {
   GameState.lang = lang;
-  localStorage.setItem(STORAGE.LANG, lang);
+  storageSet(STORAGE.LANG, lang);
   const url = new URL(window.location);
   url.searchParams.set('lang', lang);
   window.history.replaceState({}, '', url);
@@ -397,11 +396,7 @@ function updateStageWallpaper(levelNum, immediate = false) {
 }
 
 function saveWallpapers() {
-  try {
-    localStorage.setItem(STORAGE.WALLPAPERS, JSON.stringify(GameState.wallpapers));
-  } catch {
-    // ignore quota error
-  }
+  storageSet(STORAGE.WALLPAPERS, JSON.stringify(GameState.wallpapers)); // quota errors are swallowed by the helper
   applyLang();
 }
 
