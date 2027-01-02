@@ -4330,6 +4330,17 @@ function useSceneForZ3d() {
   player.scarfTail.position.set(0.24, 1.40, 0.12);
   player.shadow.material.opacity = 0.55;
   player.shadow.scale.set(2.0, 1, 2.0);
+  // reset the shared entity pools & zombies the side view rescaled / re-oriented (side3d → z3d handoff):
+  // z3d updateEntities/updateZombies only set positions + rotation.y/z, so stale scale/rotation would persist.
+  for (let i = 0; i < pools.allMeshes.length; i++) {
+    const obj = pools.allMeshes[i].obj;
+    obj.scale.setScalar(1);
+    obj.rotation.set(0, 0, 0);
+  }
+  for (let i = 0; i < zombiePool.length; i++) {
+    zombiePool[i].scale.setScalar(0.92);
+    zombiePool[i].rotation.set(0, 0, 0);
+  }
   sideSceneMode = false;
 }
 
@@ -4356,7 +4367,6 @@ function calibrateSideCamera(w, h) {
 function updateSideScene(now, w, h) {
   const t = now * 0.001;
   const g = GameState;
-  if (sideCamCal.w !== w || sideCamCal.h !== h) calibrateSideCamera(w, h);
   if (sideCamCal.w !== w || sideCamCal.h !== h) calibrateSideCamera(w, h);
   // camera is fixed at world x = 0 → on the z=0 plane screen px maps 1:1 to world x = (px − w/2)·SIDE_PX
   // (the runner sits at the game's runnerX = 22% column, world x = (runnerX − w/2)·SIDE_PX)

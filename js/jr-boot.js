@@ -19,29 +19,27 @@ function bindEvents() {
     try {
       const dataUrl = await compressFaceImage(file);
       GameState.faceImage = dataUrl;
-      localStorage.setItem(STORAGE.FACE, dataUrl);
+      storageSet(STORAGE.FACE, dataUrl);
       applyFaceUI();
     } catch {
       // keep existing face quietly
     }
   };
+  // Face-only reset: restores the default face and clears jr_face_v1 ONLY (never the runner name).
   $('btn-reset-face').onclick = () => {
     SFX.click();
     GameState.faceImage = DEFAULT_FACE;
-    GameState.runnerName = 'Joshua';
-    localStorage.removeItem(STORAGE.FACE);
-    localStorage.removeItem(STORAGE.RUNNER_NAME);
+    storageRemove(STORAGE.FACE);
     applyFaceUI();
-    applyRunnerNameUI();
   };
 
   $('input-runner-name').addEventListener('input', (e) => {
     const val = e.target.value.trim();
     GameState.runnerName = val || 'Joshua';
     if (val) {
-      localStorage.setItem(STORAGE.RUNNER_NAME, val);
+      storageSet(STORAGE.RUNNER_NAME, val);
     } else {
-      localStorage.removeItem(STORAGE.RUNNER_NAME);
+      storageRemove(STORAGE.RUNNER_NAME);
     }
     applyRunnerNameUI();
   });
@@ -52,7 +50,7 @@ function bindEvents() {
       SFX.click();
       const raw = btn.getAttribute('data-target');
       GameState.targetLevel = raw === 'endless' ? 'endless' : parseInt(raw, 10);
-      localStorage.setItem(STORAGE.TARGET, raw);
+      storageSet(STORAGE.TARGET, raw);
       applyTargetUI();
       wallpaperModal.classList.add('active');
     };
@@ -235,7 +233,7 @@ function bindEvents() {
   }
   function toggleMute() {
     GameState.muted = !GameState.muted;
-    localStorage.setItem(STORAGE.MUTED, String(GameState.muted));
+    storageSet(STORAGE.MUTED, String(GameState.muted));
     applyLang();
     if (!GameState.muted) { ensureAudio(); SFX.click(); }
     syncBgm();
