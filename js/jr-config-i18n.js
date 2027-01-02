@@ -14,6 +14,19 @@ const STORAGE = {
 };
 const DEFAULT_FACE = './assets/joshua-face.webp';
 
+// ================= SAFE STORAGE HELPERS =================
+// localStorage can be blocked (private mode / disabled storage / embedded webview) or throw on quota.
+// Every read/write/remove goes through these so a storage error can never break boot or play.
+function storageGet(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function storageSet(key, value) {
+  try { localStorage.setItem(key, value); return true; } catch { return false; }
+}
+function storageRemove(key) {
+  try { localStorage.removeItem(key); } catch { /* ignore */ }
+}
+
 // ================= I18N =================
 const I18N = {
   ko: {
